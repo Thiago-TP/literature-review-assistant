@@ -300,7 +300,7 @@ export default function ReviewWorkspacePage() {
                 <NotesPanel
                   paperId={paper.id}
                   notes={paper.notes}
-                  onSave={(notes) => updatePaper.mutate({ paperId: paper.id, payload: { notes } })}
+                  onSave={(paperId, notes) => updatePaper.mutate({ paperId, payload: { notes } })}
                 />
               </Card>
             </>

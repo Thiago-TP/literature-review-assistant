@@ -2,7 +2,7 @@ import { useEffect } from 'react'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { papersApi, type PaperCreatePayload } from '../api/papers'
 import type { HighlightField } from '../types'
-import type { PaperListItem } from '../types'
+import type { PaperDetail, PaperListItem } from '../types'
 
 /**
  * A fetched paper stays usable for this long without a refetch. Mutations
@@ -61,6 +61,22 @@ function invalidatePaperQueries(queryClient: ReturnType<typeof useQueryClient>, 
 export function useUpdatePaper(projectId: number) {
   const queryClient = useQueryClient()
   return useMutation({
+    // Notes save while they are typed, so two saves of one paper can be in
+    // flight together. Sharing a scope runs them one after the other, so an
+    // older draft can never be written over a newer one.
+    scope: { id: `projects/${projectId}/update-paper` },
+    onMutate: async ({ paperId, payload }) => {
+      const { notes } = payload
+      if (notes === undefined) return
+      // Put the notes in the cached paper now. The last save usually happens
+      // as the reviewer leaves the paper, and the refetch after it is skipped
+      // for a paper no longer on screen, so going back would otherwise show
+      // the notes from before the edit. Cancelling first keeps a refetch
+      // already in flight from landing on top with older notes.
+      const key = ['projects', projectId, 'papers', paperId]
+      await queryClient.cancelQueries({ queryKey: key, exact: true })
+      queryClient.setQueryData<PaperDetail>(key, (old) => (old ? { ...old, notes } : old))
+    },
     mutationFn: ({
       paperId,
       payload,
