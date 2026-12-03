@@ -41,7 +41,13 @@ export default function PaperDisplay({
         {paper.highlights.length > 0 && (
           <Button
             variant="ghost"
-            onClick={onClearHighlights}
+            onClick={() => {
+              const count = paper.highlights.length
+              const marks = count === 1 ? 'the highlight' : `all ${count} highlights`
+              if (confirm(`Remove ${marks} on this paper? This cannot be undone.`)) {
+                onClearHighlights()
+              }
+            }}
             title="Remove every highlight on this paper"
           >
             <Eraser size={15} /> Clear all
