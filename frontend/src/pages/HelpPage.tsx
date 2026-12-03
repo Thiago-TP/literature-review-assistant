@@ -165,8 +165,9 @@ export default function HelpPage() {
               turn the highlighter on, then select any part of the title or abstract to mark it.
               Marks are saved with the paper and are still there when you come back to it. Click a
               mark while the highlighter is on to remove it, or <strong>Clear all</strong> to
-              remove every mark on the paper. With the highlighter off, selecting text behaves
-              normally so copying a sentence does not leave a mark behind.
+              remove every mark on the paper (it asks first, since that cannot be undone). With
+              the highlighter off, selecting text behaves normally so copying a sentence does
+              not leave a mark behind.
             </p>
           </Section>
 
