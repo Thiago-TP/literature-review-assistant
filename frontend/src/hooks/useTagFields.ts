@@ -94,6 +94,22 @@ export function useFieldMutations(projectId: number) {
     onSuccess: invalidate,
   })
 
+  // Not shown ahead of the server like reordering is: a move can be refused
+  // (a tag of the same name already there), and the tree it makes is the
+  // server's to build. Refreshes everything a tag's place shows up in.
+  const moveOption = useMutation({
+    mutationFn: ({
+      fieldId,
+      optionId,
+      parentOptionId,
+    }: {
+      fieldId: number
+      optionId: number
+      parentOptionId: number | null
+    }) => fieldsApi.moveOption(projectId, fieldId, optionId, parentOptionId),
+    onSuccess: invalidate,
+  })
+
   // Reordering is shown at once: the cached fields take the new order before
   // the request goes out, so a dropped field or tag stays where it was put
   // rather than jumping back for the length of a round trip. Settling then
@@ -147,6 +163,7 @@ export function useFieldMutations(projectId: number) {
     addOption,
     updateOption,
     deleteOption,
+    moveOption,
     reorderFields,
     reorderOptions,
   }

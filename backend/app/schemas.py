@@ -93,6 +93,13 @@ class FieldOrder(BaseModel):
     field_ids: list[int]
 
 
+class OptionMove(BaseModel):
+    """Where a tag goes: under another tag of the same field, or to the top
+    level as a topic of its own when `parent_option_id` is None."""
+
+    parent_option_id: int | None = None
+
+
 class OptionOrder(BaseModel):
     """Every tag at one level of a field, in the order they should be shown:
     the field's topics when `parent_option_id` is None, otherwise the
