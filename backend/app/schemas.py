@@ -87,6 +87,21 @@ class TagOptionUpdate(BaseModel):
     description: str | None = None
 
 
+class FieldOrder(BaseModel):
+    """Every field of the review, in the order they should be shown."""
+
+    field_ids: list[int]
+
+
+class OptionOrder(BaseModel):
+    """Every tag at one level of a field, in the order they should be shown:
+    the field's topics when `parent_option_id` is None, otherwise the
+    subtopics of that tag. Reordering never moves a tag to another level."""
+
+    parent_option_id: int | None = None
+    option_ids: list[int]
+
+
 # ---- Review plan ---------------------------------------------------------
 
 

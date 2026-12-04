@@ -1,5 +1,26 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { fieldsApi } from '../api/fields'
+import type { TagField, TagOption } from '../types'
+
+/** `items` in the order of `ids`, renumbered to match. */
+function inOrder<T extends { id: number; position: number }>(items: T[], ids: number[]): T[] {
+  const byId = new Map(items.map((item) => [item.id, item]))
+  return ids
+    .flatMap((id) => byId.get(id) ?? [])
+    .map((item, position) => ({ ...item, position }))
+}
+
+/** A field's tag tree with the level under `parentId` (the topics, for null) in the order of `ids`. */
+function withLevelInOrder(options: TagOption[], parentId: number | null, ids: number[]): TagOption[] {
+  if (parentId === null) return inOrder(options, ids)
+  return options.map((option) => ({
+    ...option,
+    children:
+      option.id === parentId
+        ? inOrder(option.children, ids)
+        : withLevelInOrder(option.children, parentId, ids),
+  }))
+}
 
 export function useTagFields(projectId: number) {
   return useQuery({ queryKey: ['projects', projectId, 'fields'], queryFn: () => fieldsApi.list(projectId) })
@@ -73,6 +94,51 @@ export function useFieldMutations(projectId: number) {
     onSuccess: invalidate,
   })
 
+  // Reordering is shown at once: the cached fields take the new order before
+  // the request goes out, so a dropped field or tag stays where it was put
+  // rather than jumping back for the length of a round trip. Settling then
+  // refetches what the server holds, which puts the old order back if the
+  // request failed. One scope runs them in turn, so two quick moves are saved
+  // in the order they were made.
+  const fieldsKey = ['projects', projectId, 'fields']
+  const afterReorder = () => {
+    queryClient.invalidateQueries({ queryKey: fieldsKey, exact: true })
+    // The plan lists fields and tags in the same order.
+    queryClient.invalidateQueries({ queryKey: ['projects', projectId, 'plan'], exact: true })
+  }
+  const reorderFields = useMutation({
+    scope: { id: `projects/${projectId}/reorder` },
+    mutationFn: (fieldIds: number[]) => fieldsApi.reorderFields(projectId, fieldIds),
+    onMutate: async (fieldIds) => {
+      await queryClient.cancelQueries({ queryKey: fieldsKey, exact: true })
+      queryClient.setQueryData<TagField[]>(fieldsKey, (fields) => fields && inOrder(fields, fieldIds))
+    },
+    onSettled: afterReorder,
+  })
+  const reorderOptions = useMutation({
+    scope: { id: `projects/${projectId}/reorder` },
+    mutationFn: ({
+      fieldId,
+      parentOptionId,
+      optionIds,
+    }: {
+      fieldId: number
+      parentOptionId: number | null
+      optionIds: number[]
+    }) => fieldsApi.reorderOptions(projectId, fieldId, parentOptionId, optionIds),
+    onMutate: async ({ fieldId, parentOptionId, optionIds }) => {
+      await queryClient.cancelQueries({ queryKey: fieldsKey, exact: true })
+      queryClient.setQueryData<TagField[]>(fieldsKey, (fields) =>
+        fields?.map((field) =>
+          field.id === fieldId
+            ? { ...field, options: withLevelInOrder(field.options, parentOptionId, optionIds) }
+            : field
+        )
+      )
+    },
+    onSettled: afterReorder,
+  })
+
   return {
     addField,
     renameField,
@@ -81,5 +147,7 @@ export function useFieldMutations(projectId: number) {
     addOption,
     updateOption,
     deleteOption,
+    reorderFields,
+    reorderOptions,
   }
 }

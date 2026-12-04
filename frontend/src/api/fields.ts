@@ -27,4 +27,13 @@ export const fieldsApi = {
   ) => api.patch<TagOption>(`/projects/${projectId}/fields/${fieldId}/options/${optionId}`, payload),
   removeOption: (projectId: number, fieldId: number, optionId: number) =>
     api.delete(`/projects/${projectId}/fields/${fieldId}/options/${optionId}`),
+  /** Every field of the review, in the new order. */
+  reorderFields: (projectId: number, fieldIds: number[]) =>
+    api.put<TagField[]>(`/projects/${projectId}/fields/order`, { field_ids: fieldIds }),
+  /** Every tag at one level -- the topics, or one tag's subtopics -- in the new order. */
+  reorderOptions: (projectId: number, fieldId: number, parentOptionId: number | null, optionIds: number[]) =>
+    api.put<TagField>(`/projects/${projectId}/fields/${fieldId}/options/order`, {
+      parent_option_id: parentOptionId,
+      option_ids: optionIds,
+    }),
 }

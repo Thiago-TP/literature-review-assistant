@@ -7,6 +7,8 @@ and tag tree without one router importing another. The sibling of
 
 from __future__ import annotations
 
+from collections.abc import Iterable, Sequence
+
 from app.models import TagField, TagOption
 from app.schemas import TagFieldRead, TagOptionRead
 
@@ -27,6 +29,17 @@ def build_option_tree(
         )
         for o in children
     ]
+
+
+def is_complete_order(ordered_ids: Sequence[int], existing_ids: Iterable[int]) -> bool:
+    """Whether `ordered_ids` names every one of `existing_ids` exactly once,
+    and nothing else.
+
+    A new order is only accepted whole. One sent from a page that has not
+    seen the latest field or tag added -- or that still lists one since
+    deleted -- would otherwise leave positions that collide or skip.
+    """
+    return len(ordered_ids) == len(set(ordered_ids)) and set(ordered_ids) == set(existing_ids)
 
 
 def field_to_read(field: TagField) -> TagFieldRead:
