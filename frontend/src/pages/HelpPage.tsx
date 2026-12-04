@@ -165,9 +165,13 @@ export default function HelpPage() {
             <p>
               To keep a long list of fields short, click a field's name to fold its tags away, and
               again to bring them back, or use <strong>Expand all</strong> and{' '}
-              <strong>Collapse all</strong> at the top of the card. A folded field still shows the tags the paper has beside
-              its name. Fields stay folded or open as you move from paper to paper, so you only
-              set this up once; a field you add starts open.
+              <strong>Collapse all</strong> at the top of the card. A folded field still shows the
+              tags the paper has beside its name. Fields stay folded or open as you move from paper
+              to paper, so you only set this up once; a field you add starts open.
+            </p>
+            <p>
+              A field turns blue once the paper has a tag in it, and stays plain until then, so
+              what is left to tag on a paper is whatever has no colour.
             </p>
             <p>
               Move between papers with the <strong>&lt;</strong> and <strong>&gt;</strong> buttons,
