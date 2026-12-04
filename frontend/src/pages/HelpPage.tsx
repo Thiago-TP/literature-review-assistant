@@ -115,7 +115,7 @@ export default function HelpPage() {
             <Figure
               name="workspace"
               alt="The review workspace, showing the progress overview above a single paper with its tags and notes"
-              caption="The workspace: progress across the whole review at the top, the paper you are on below it. (Example data.)"
+              caption="The workspace: progress across the whole review at the top, the paper you are on below it, and its tags in the column beside. (Example data.)"
             />
           </Section>
 
@@ -154,6 +154,13 @@ export default function HelpPage() {
               you: assign tags, give it a star rating, and write notes. All three save
               automatically. There is no save button to forget and nothing to export to avoid
               losing work.
+            </p>
+            <p>
+              The paper, its rating and your notes sit in the left column; its tags, with{' '}
+              <strong>Manage fields and tags</strong> below them, in the right. Drag the divider
+              between the two to give either side more room, or focus it and use the arrow keys;
+              double-click it to put it back. The split is remembered, and on a narrow window the
+              columns stack instead.
             </p>
             <p>
               Move between papers with the <strong>&lt;</strong> and <strong>&gt;</strong> buttons,

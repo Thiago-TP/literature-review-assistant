@@ -18,6 +18,7 @@ import PaperDisplay from '../components/PaperDisplay'
 import TagFieldPanel from '../components/TagFieldPanel'
 import NotesPanel from '../components/NotesPanel'
 import FieldManagementPanel from '../components/FieldManagementPanel'
+import ResizableColumns from '../components/ResizableColumns'
 import BulkImportModal from '../components/BulkImportModal'
 import AddPaperModal from '../components/AddPaperModal'
 import StarRating from '../components/StarRating'
@@ -107,12 +108,14 @@ export default function ReviewWorkspacePage() {
   }
 
   // Left/right arrows step through papers, mirroring the "<" and ">" buttons.
-  // Skipped while typing, while a modal is open, and for modified presses, so
-  // they never steal a keystroke meant for a field or the browser.
+  // Skipped while typing, while a modal is open, for modified presses, and
+  // for a key a focused control has already used (the column divider moves
+  // with the arrows), so they never steal a keystroke meant for something else.
   const modalOpen = showImportModal || showAddPaperModal
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
       if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
+      if (event.defaultPrevented) return
       if (event.metaKey || event.ctrlKey || event.altKey || modalOpen) return
       const target = event.target as HTMLElement | null
       if (target?.isContentEditable) return
@@ -179,7 +182,9 @@ export default function ReviewWorkspacePage() {
         </div>
       </nav>
 
-      <div className="mx-auto max-w-5xl px-6 py-8">
+      {/* The full width of the window, not a centred column: abstracts and
+          tag lists both run long, and the columns below share out the room. */}
+      <div className="px-8 py-8">
       {showPlanHint && (
         <div className="mb-6 flex items-center justify-between gap-3 rounded-md border border-danger/30 bg-danger/10 px-3 py-2 text-sm text-danger">
           <span className="flex items-center gap-2">
@@ -205,7 +210,8 @@ export default function ReviewWorkspacePage() {
         </div>
       )}
       {papers && papers.length === 0 ? (
-        <div className="grid grid-cols-1 gap-6 md:grid-cols-[1fr_auto]">
+        // An empty review has only this to show, which reads better centred.
+        <div className="mx-auto grid max-w-5xl grid-cols-1 gap-6 md:grid-cols-[1fr_auto]">
           <EmptyState
             title="No papers in this review yet"
             description="Import a spreadsheet (.xlsx or .csv) or add individual papers by DOI, title, or manually."
@@ -277,71 +283,89 @@ export default function ReviewWorkspacePage() {
             />
           </Card>
 
-          {paper && (
-            <>
-              <Card className="p-5">
-                <PaperNav currentIndex={currentIndex} total={papers?.length ?? 0} onGoTo={goToIndex} />
-                <div className={staleClass}>
-                <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-y border-border py-3">
-                  <div className="flex items-center gap-2">
-                    <Label>Your rating</Label>
-                    <StarRating
-                      rating={paper.rating}
-                      title={ratingHint(paper.rating)}
-                      onChange={(value) => rating.mutate({ paperId: paper.id, rating: value })}
+          {/* The paper on the left, its tags and the fields behind them on
+              the right, with the split between them the reviewer's to move:
+              a long abstract wants the room, and so does a long list of tags. */}
+          <ResizableColumns
+            storageKey="workspaceFieldsColumnShare"
+            sideLabel="fields"
+            main={
+              paper && (
+                <>
+                  <Card className="p-5">
+                    <PaperNav currentIndex={currentIndex} total={papers?.length ?? 0} onGoTo={goToIndex} />
+                    <div className={staleClass}>
+                      <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-y border-border py-3">
+                        <div className="flex items-center gap-2">
+                          <Label>Your rating</Label>
+                          <StarRating
+                            rating={paper.rating}
+                            title={ratingHint(paper.rating)}
+                            onChange={(value) => rating.mutate({ paperId: paper.id, rating: value })}
+                          />
+                          {paper.rating !== null && (
+                            <span className="text-xs text-text-muted" title={ratingHint(paper.rating)}>
+                              {paper.rating}/{trimScale(MAX_RATING)}
+                            </span>
+                          )}
+                        </div>
+                        {/* The workspace has the whole tag tree to hand, so this
+                            hover can name which tag contributed what, rather than
+                            only splitting tags from rating. */}
+                        <p
+                          className="text-sm text-text-muted"
+                          title={scoreHint(
+                            paper.score,
+                            scorePartsForPaper(paper.tags, paper.rating, fields)
+                          )}
+                        >
+                          Score: <span className="font-semibold text-text">{paper.score}</span>
+                        </p>
+                      </div>
+                      <div className="mt-4">
+                        <PaperDisplay
+                          paper={paper}
+                          onAddHighlight={(field, start, end) =>
+                            highlights.add.mutate({ paperId: paper.id, field, start, end })
+                          }
+                          onRemoveHighlight={(highlightId) =>
+                            highlights.remove.mutate({ paperId: paper.id, highlightId })
+                          }
+                          onClearHighlights={() => highlights.clear.mutate({ paperId: paper.id })}
+                        />
+                      </div>
+                    </div>
+                  </Card>
+
+                  <Card className={`p-5 ${staleClass}`}>
+                    <NotesPanel
+                      paperId={paper.id}
+                      notes={paper.notes}
+                      onSave={(paperId, notes) => updatePaper.mutate({ paperId, payload: { notes } })}
                     />
-                    {paper.rating !== null && (
-                      <span className="text-xs text-text-muted" title={ratingHint(paper.rating)}>
-                        {paper.rating}/{trimScale(MAX_RATING)}
-                      </span>
-                    )}
-                  </div>
-                  {/* The workspace has the whole tag tree to hand, so this
-                      hover can name which tag contributed what, rather than
-                      only splitting tags from rating. */}
-                  <p
-                    className="text-sm text-text-muted"
-                    title={scoreHint(
-                      paper.score,
-                      scorePartsForPaper(paper.tags, paper.rating, fields)
-                    )}
-                  >
-                    Score: <span className="font-semibold text-text">{paper.score}</span>
-                  </p>
-                </div>
-                <div className="mt-4 grid grid-cols-1 gap-6 md:grid-cols-[2fr_1fr]">
-                  <PaperDisplay
-                    paper={paper}
-                    onAddHighlight={(field, start, end) =>
-                      highlights.add.mutate({ paperId: paper.id, field, start, end })
-                    }
-                    onRemoveHighlight={(highlightId) =>
-                      highlights.remove.mutate({ paperId: paper.id, highlightId })
-                    }
-                    onClearHighlights={() => highlights.clear.mutate({ paperId: paper.id })}
-                  />
-                  <TagFieldPanel
-                    fields={fields}
-                    paper={paper}
-                    onToggle={(_fieldId, optionId, checked) =>
-                      toggleTag.mutate({ paperId: paper.id, optionId, assign: checked })
-                    }
-                  />
-                </div>
-                </div>
-              </Card>
-
-              <Card className={`p-5 ${staleClass}`}>
-                <NotesPanel
-                  paperId={paper.id}
-                  notes={paper.notes}
-                  onSave={(paperId, notes) => updatePaper.mutate({ paperId, payload: { notes } })}
-                />
-              </Card>
-            </>
-          )}
-
-          <FieldManagementPanel projectId={projectId} fields={fields} />
+                  </Card>
+                </>
+              )
+            }
+            side={
+              <>
+                {paper && (
+                  // Faded and locked with the paper while the next one loads,
+                  // so a click cannot tag the paper being left.
+                  <Card className={`p-5 ${staleClass}`}>
+                    <TagFieldPanel
+                      fields={fields}
+                      paper={paper}
+                      onToggle={(_fieldId, optionId, checked) =>
+                        toggleTag.mutate({ paperId: paper.id, optionId, assign: checked })
+                      }
+                    />
+                  </Card>
+                )}
+                <FieldManagementPanel projectId={projectId} fields={fields} />
+              </>
+            }
+          />
         </div>
       )}
       </div>
