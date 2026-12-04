@@ -97,15 +97,23 @@ export default function TagFieldPanel({
       <div className="-mt-1 mb-1 flex justify-end">
         <FoldAllButtons ids={fields.map((field) => field.id)} folded={folded} onChange={setFolded} />
       </div>
-      <div className="flex flex-col gap-1">
+      <div className="flex flex-col gap-1.5">
         {fields.map((field) => {
           const selected = new Set(paper.tags[field.id] ?? [])
           const hasNesting = field.options.some((o) => o.children.length > 0)
           const open = !folded.includes(field.id)
           const summary = selectedValues(field.options, selected)
           const listId = `tag-field-${field.id}-tags`
+          // A field this paper has a tag in is tinted; one without stays on
+          // the card, so what is left to tag is what has no colour. Every row
+          // keeps the same rounded padding either way, so tagging a field
+          // changes its colour and nothing else.
+          const tagged = selected.size > 0
           return (
-            <div key={field.id} className={`py-1.5 ${open ? 'pb-2.5' : ''}`}>
+            <div
+              key={field.id}
+              className={`rounded-md px-3 py-2 ${open ? 'pb-3' : ''} ${tagged ? 'bg-field-tagged' : ''}`}
+            >
               <button
                 type="button"
                 aria-expanded={open}
