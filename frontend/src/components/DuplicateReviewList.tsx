@@ -1,5 +1,17 @@
 import type { ImportPreviewRow } from '../types'
 
+/**
+ * Past this many rows the list starts at half the window instead of growing
+ * to fit, and scrolls; a short import shows in full.
+ */
+const ROWS_BEFORE_SCROLLING = 8
+
+/**
+ * Every row of an import preview, with a box to bring it in or leave it out.
+ * Taller than it used to be, and stretchable by its corner, since an import
+ * of hundreds of rows in a box a few rows high made finding anything in it a
+ * chore.
+ */
 export default function DuplicateReviewList({
   rows,
   actions,
@@ -9,8 +21,13 @@ export default function DuplicateReviewList({
   actions: Record<number, 'add' | 'skip'>
   onToggle: (rowIndex: number, checked: boolean) => void
 }) {
+  const long = rows.length > ROWS_BEFORE_SCROLLING
   return (
-    <div className="flex max-h-72 flex-col gap-1.5 overflow-y-auto rounded-md border border-border p-2">
+    <div
+      className={`flex min-h-24 max-h-[85vh] resize-y flex-col gap-1.5 overflow-y-auto rounded-md border border-border p-2 ${
+        long ? 'h-[50vh]' : ''
+      }`}
+    >
       {rows.map((row) => {
         const checked = (actions[row.row_index] ?? row.default_action) === 'add'
         return (

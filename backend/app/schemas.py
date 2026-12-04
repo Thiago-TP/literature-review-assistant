@@ -243,6 +243,14 @@ class ImportPreviewRow(BaseModel):
     duplicate_reason: Literal["doi", "title"] | None
     matched_paper_id: int | None
     matched_title: str | None
+    # The paper already in the review that a duplicate matches, so the two can
+    # be compared before choosing -- a preprint and its journal version share
+    # a title and little else. Left empty for a row that repeats an earlier
+    # row of the same file (matched_paper_id -1), and for anything not a
+    # duplicate.
+    matched_doi: str | None = None
+    matched_authors: str | None = None
+    matched_year: int | None = None
     default_action: Literal["add", "skip"]
 
 
