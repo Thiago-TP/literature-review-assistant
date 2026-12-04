@@ -134,7 +134,9 @@ export default function HelpPage() {
                 Web of Science, or any sheet with <code>Title</code> and <code>Abstract</code>{' '}
                 columns. You get a preview before anything is saved, with likely duplicates flagged
                 and unchecked so re-importing or combining two databases will not double up your
-                list.
+                list. When there are any, they open in a window of their own, each beside the paper
+                it matches (title, authors, year and DOI), so you can tick the ones to bring in
+                anyway; the full list of rows below can be stretched by its corner.
               </li>
               <li>
                 <strong>Add one paper</strong> <br />Search by DOI or by title and the details are

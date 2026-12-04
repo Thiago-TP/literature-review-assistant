@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, HTTPException, UploadFile
+from sqlmodel import col, select
 
 from app.deps import SessionDep, get_project_or_404
+from app.models import Paper
 from app.schemas import (
     DuplicateInfo,
     ImportCommitRequest,
@@ -35,27 +37,40 @@ async def preview_import(
 
     existing = existing_paper_keys(session, project_id)
     classifications = dedup.classify_batch([(row.title, row.doi) for row in parsed_rows], existing)
+    # The papers already in the review that rows match, fetched in one go.
+    # A match on an earlier row of the file has id -1 and nothing to fetch.
+    matched_ids = {c.matched_paper_id for c in classifications if (c.matched_paper_id or 0) > 0}
+    matched = (
+        {p.id: p for p in session.exec(select(Paper).where(col(Paper.id).in_(matched_ids))).all()}
+        if matched_ids
+        else {}
+    )
 
-    rows = [
-        ImportPreviewRow(
-            row_index=index,
-            title=parsed.title,
-            abstract=parsed.abstract,
-            doi=parsed.doi,
-            authors=parsed.authors,
-            year=parsed.year,
-            source_title=parsed.source_title,
-            raw_metadata=parsed.raw_metadata,
-            is_duplicate=classification.is_duplicate,
-            duplicate_reason=classification.reason,
-            matched_paper_id=classification.matched_paper_id,
-            matched_title=classification.matched_title,
-            default_action=classification.default_action,
+    rows: list[ImportPreviewRow] = []
+    for index, (parsed, classification) in enumerate(
+        zip(parsed_rows, classifications, strict=True)
+    ):
+        match = matched.get(classification.matched_paper_id)
+        rows.append(
+            ImportPreviewRow(
+                row_index=index,
+                title=parsed.title,
+                abstract=parsed.abstract,
+                doi=parsed.doi,
+                authors=parsed.authors,
+                year=parsed.year,
+                source_title=parsed.source_title,
+                raw_metadata=parsed.raw_metadata,
+                is_duplicate=classification.is_duplicate,
+                duplicate_reason=classification.reason,
+                matched_paper_id=classification.matched_paper_id,
+                matched_title=classification.matched_title,
+                matched_doi=match.doi if match else None,
+                matched_authors=match.authors if match else None,
+                matched_year=match.year if match else None,
+                default_action=classification.default_action,
+            )
         )
-        for index, (parsed, classification) in enumerate(
-            zip(parsed_rows, classifications, strict=True)
-        )
-    ]
     duplicate_count = sum(1 for r in rows if r.is_duplicate)
     return ImportPreviewResponse(
         rows=rows, new_count=len(rows) - duplicate_count, duplicate_count=duplicate_count

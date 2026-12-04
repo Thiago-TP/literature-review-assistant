@@ -117,6 +117,10 @@ export interface ImportPreviewRow {
   duplicate_reason: 'doi' | 'title' | null
   matched_paper_id: number | null
   matched_title: string | null
+  /** The paper already in the review that a duplicate matches; empty for a repeat within the file. */
+  matched_doi: string | null
+  matched_authors: string | null
+  matched_year: number | null
   default_action: 'add' | 'skip'
 }
 

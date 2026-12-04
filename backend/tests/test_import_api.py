@@ -85,3 +85,43 @@ def test_preview_rejects_bad_file(client, project):
         files={"file": ("bad.xlsx", b"not an xlsx file", "application/octet-stream")},
     )
     assert resp.status_code == 400
+
+
+def test_preview_describes_the_paper_a_duplicate_matches(client, project):
+    pid = project["id"]
+    # An existing paper with the title of the file's first row but a different
+    # DOI and authors: the case where the details decide.
+    first = _upload_sample_csv(client, pid).json()["rows"][0]
+    client.post(
+        f"/api/projects/{pid}/papers",
+        json={"title": first["title"], "doi": "10.1/preprint", "authors": "Doe J.", "year": 2021},
+    )
+
+    rows = _upload_sample_csv(client, pid).json()["rows"]
+    dup = rows[0]
+    assert dup["is_duplicate"] and dup["duplicate_reason"] == "title"
+    assert (dup["matched_doi"], dup["matched_authors"], dup["matched_year"]) == (
+        "10.1/preprint",
+        "Doe J.",
+        2021,
+    )
+    # Rows that are not duplicates carry nothing about a match.
+    assert all(r["matched_doi"] is None for r in rows[1:])
+
+
+def test_preview_flags_a_repeat_within_the_file(client, project):
+    """A file listing the same paper twice: the second is a duplicate of the
+    first, which is no paper of the review's, so there is nothing to describe
+    beyond its title."""
+    csv = SAMPLE_CSV_PATH.read_bytes()
+    lines = csv.splitlines(keepends=True)
+    doubled = b"".join([*lines, lines[1]])  # the first data row once more, at the end
+    resp = client.post(
+        f"/api/projects/{project['id']}/import/preview",
+        files={"file": ("doubled.csv", doubled, "text/csv")},
+    )
+    rows = resp.json()["rows"]
+    repeat = rows[-1]
+    assert repeat["is_duplicate"] and repeat["matched_paper_id"] == -1
+    assert repeat["matched_title"] == rows[0]["title"]
+    assert repeat["matched_doi"] is None and repeat["default_action"] == "skip"
