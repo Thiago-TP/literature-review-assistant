@@ -1,10 +1,10 @@
 import type { ReactNode } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { ArrowLeft, ChevronDown, ChevronsDownUp, ChevronsUpDown, Lock } from 'lucide-react'
+import { ArrowLeft, ChevronDown, Lock } from 'lucide-react'
 import ThemeToggle from '../components/ThemeToggle'
 import HelpLink from '../components/HelpLink'
 import PlanTextBox from '../components/PlanTextBox'
-import { Badge, Button, Card, SectionHeading, Spinner } from '../components/ui'
+import { Badge, Card, FoldAllButtons, SectionHeading, Spinner } from '../components/ui'
 import { usePersistentState } from '../hooks/usePersistentState'
 import { useReviewPlan, useUpdateReviewPlan } from '../hooks/useReviewPlan'
 import { useFieldMutations } from '../hooks/useTagFields'
@@ -274,24 +274,9 @@ export default function ReviewPlanPage() {
               {percent !== null && <span className="ml-1.5 font-medium">{percent}</span>}
             </span>
             <span className="flex items-center gap-1">
-              <Button
-                variant="ghost"
-                className="!px-2 !py-1 text-xs"
-                disabled={!foldIds.some(isCollapsed)}
-                onClick={() => setCollapsed([])}
-              >
-                <ChevronsUpDown size={14} /> Expand all
-              </Button>
-              <Button
-                variant="ghost"
-                className="!px-2 !py-1 text-xs"
-                disabled={foldIds.every(isCollapsed)}
-                // Field blocks too, so opening the fields section afterwards
-                // shows a list of field names to pick from.
-                onClick={() => setCollapsed(foldIds)}
-              >
-                <ChevronsDownUp size={14} /> Collapse all
-              </Button>
+              {/* Field blocks fold too, so opening the fields section after
+                  Collapse all shows a list of field names to pick from. */}
+              <FoldAllButtons ids={foldIds} folded={collapsed} onChange={setCollapsed} />
               {complete ? (
                 <Badge tone="accent">Complete</Badge>
               ) : (
