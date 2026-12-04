@@ -7,6 +7,7 @@ import {
   type PointerEvent,
   type ReactNode,
 } from 'react'
+import { ChevronsLeftRight } from 'lucide-react'
 import { usePersistentState } from '../hooks/usePersistentState'
 
 /**
@@ -170,17 +171,25 @@ export default function ResizableColumns({
             dragging ? 'bg-accent' : 'bg-transparent group-hover:bg-border group-focus-visible:bg-accent'
           }`}
         />
-        {/* The grip, kept in view while the columns scroll past: the row can
-            be far taller than the window, and a grip at its true middle
-            would be off screen more often than not. */}
+        {/* The grip: a chip on the line with chevrons pointing both ways,
+            the sideways twin of the Expand all icon and of the resize
+            cursor. Chevrons elsewhere in the app are clicked to fold
+            things, so this one is made to read as a handle rather than a
+            button: it sits on the divider, stays muted until the divider
+            is in use, and the cursor turns to the resize arrows over it.
+            Kept in view while the columns scroll past: the row can be far
+            taller than the window, and a grip at its true middle would be
+            off screen more often than not. */}
         <span
           aria-hidden="true"
-          className={`sticky top-[45vh] mx-auto block h-10 w-1.5 rounded-full transition-colors ${
+          className={`sticky top-[45vh] mx-auto flex h-7 w-5 items-center justify-center rounded-md border shadow-sm transition-colors ${
             dragging
-              ? 'bg-accent'
-              : 'bg-border group-hover:bg-accent group-focus-visible:bg-accent'
+              ? 'border-accent bg-accent text-accent-fg'
+              : 'border-border bg-surface text-text-muted group-hover:border-accent group-hover:text-accent group-focus-visible:border-accent group-focus-visible:text-accent'
           }`}
-        />
+        >
+          <ChevronsLeftRight size={14} strokeWidth={2.25} />
+        </span>
       </div>
       <div className="flex min-w-0 flex-col gap-6">{side}</div>
     </div>
