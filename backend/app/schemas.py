@@ -147,6 +147,8 @@ class PaperListItem(BaseModel):
     doi: str | None
     authors: str | None
     year: int | None
+    # The journal or venue, for filtering the list by it.
+    source_title: str | None
     order_index: int
     filled_field_count: int
     total_field_count: int
@@ -156,6 +158,9 @@ class PaperListItem(BaseModel):
     # Tagged Adherence > Insufficient (or a subtopic of it): out of the review
     # in all but name, so its progress tile says so instead of nagging for tags.
     insufficient_adherence: bool
+    # Every tag the paper carries, at any depth, for filtering the list by tag
+    # without fetching each paper.
+    tag_option_ids: list[int]
 
 
 class HighlightRead(BaseModel):

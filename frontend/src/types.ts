@@ -49,6 +49,8 @@ export interface PaperListItem {
   doi: string | null
   authors: string | null
   year: number | null
+  /** The journal or venue. */
+  source_title: string | null
   order_index: number
   filled_field_count: number
   total_field_count: number
@@ -57,6 +59,8 @@ export interface PaperListItem {
   score: number
   /** Tagged Adherence > Insufficient, or a subtopic of it. */
   insufficient_adherence: boolean
+  /** Every tag the paper carries, at any depth. */
+  tag_option_ids: number[]
 }
 
 export type PaperSource = 'xlsx_import' | 'crossref_doi' | 'crossref_title' | 'manual'

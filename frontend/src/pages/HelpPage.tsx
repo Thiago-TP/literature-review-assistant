@@ -186,6 +186,19 @@ export default function HelpPage() {
               The choice is remembered for each review.
             </p>
             <p>
+              <strong>Filter</strong>, beside it, narrows the papers down by title, author or
+              journal (any part of them, ignoring case and accents), by a range of years within
+              those the review's papers span, and by tags. A paper has to match everything you fill in. Tags from the same field mean any
+              of them, from different fields all of them, and a tag includes its subtopics, so
+              filtering by Medicine finds a paper tagged only Oncology under it. While a filter is
+              on, the tiles and the arrows go through the matching papers only, and the heading
+              says how many of the review that is. If you tag the open paper out of the filter it
+              stays open, with a dashed outline on its tile, until you move on. The filter is
+              remembered for each review; <strong>Clear filters</strong>, beside the count in the
+              heading, drops it. The filter box folds away with the progress panel; turning{' '}
+              <strong>Filter</strong> on while the panel is folded opens just the filter box.
+            </p>
+            <p>
               <strong>Highlighting.</strong> Press <strong>Highlight</strong> above the title to
               turn the highlighter on, then select any part of the title or abstract to mark it.
               Marks are saved with the paper and are still there when you come back to it. Click a
