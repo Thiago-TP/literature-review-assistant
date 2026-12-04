@@ -1,3 +1,4 @@
+import { useEffect, useLayoutEffect, useRef } from 'react'
 import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, TextareaHTMLAttributes } from 'react'
 
 const baseButton =
@@ -39,11 +40,70 @@ export function Input(props: InputHTMLAttributes<HTMLInputElement>) {
   )
 }
 
-export function Textarea(props: TextareaHTMLAttributes<HTMLTextAreaElement>) {
+/**
+ * Sizes a textarea to its text: never shorter than its `rows`, never with a
+ * scrollbar of its own. Collapsing to `auto` first is what lets it shrink
+ * again after text is deleted; the page's scroll position is put back because
+ * that brief collapse can shorten the page and pull the view up with it.
+ */
+function fitToContent(el: HTMLTextAreaElement) {
+  const { scrollX, scrollY } = window
+  el.style.height = 'auto'
+  // scrollHeight leaves out the borders, which border-box sizing counts.
+  const borders = el.offsetHeight - el.clientHeight
+  el.style.height = `${el.scrollHeight + borders}px`
+  window.scrollTo(scrollX, scrollY)
+}
+
+export function Textarea({
+  autoGrow = false,
+  ...props
+}: TextareaHTMLAttributes<HTMLTextAreaElement> & {
+  /**
+   * Grow and shrink with the text instead of scrolling inside a fixed height.
+   * Follows `value`, so it is for controlled textareas.
+   */
+  autoGrow?: boolean
+}) {
+  const ref = useRef<HTMLTextAreaElement>(null)
+
+  // Before paint, so a keystroke that adds a line never shows a scrollbar
+  // for a frame first.
+  useLayoutEffect(() => {
+    if (autoGrow && ref.current) fitToContent(ref.current)
+  }, [autoGrow, props.value])
+
+  // The same text needs more lines in a narrower box, so refit when the
+  // width changes, and once the web fonts are in, since they set the line
+  // height the first fit measured. Height changes are ignored: the fit itself
+  // causes them. The refit waits a frame because resizing an element from
+  // inside its own ResizeObserver callback trips the browser's loop warning.
+  useEffect(() => {
+    const el = ref.current
+    if (!autoGrow || !el) return
+    let width = el.offsetWidth
+    let frame = 0
+    const observer = new ResizeObserver(() => {
+      if (el.offsetWidth === width) return
+      width = el.offsetWidth
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(() => fitToContent(el))
+    })
+    observer.observe(el)
+    let live = true
+    document.fonts?.ready.then(() => live && fitToContent(el))
+    return () => {
+      live = false
+      observer.disconnect()
+      cancelAnimationFrame(frame)
+    }
+  }, [autoGrow])
+
   return (
     <textarea
       {...props}
-      className={`w-full rounded-md border border-border bg-surface px-3 py-2 text-sm text-text placeholder:text-text-muted outline-none focus:border-accent ${props.className ?? ''}`}
+      ref={ref}
+      className={`w-full rounded-md border border-border bg-surface px-3 py-2 text-sm text-text placeholder:text-text-muted outline-none focus:border-accent ${autoGrow ? 'resize-none overflow-hidden' : ''} ${props.className ?? ''}`}
     />
   )
 }

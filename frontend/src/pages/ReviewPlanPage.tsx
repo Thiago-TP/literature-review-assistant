@@ -1,10 +1,11 @@
 import type { ReactNode } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { ArrowLeft, Lock } from 'lucide-react'
+import { ArrowLeft, ChevronDown, ChevronsDownUp, ChevronsUpDown, Lock } from 'lucide-react'
 import ThemeToggle from '../components/ThemeToggle'
 import HelpLink from '../components/HelpLink'
 import PlanTextBox from '../components/PlanTextBox'
-import { Badge, Card, SectionHeading, Spinner } from '../components/ui'
+import { Badge, Button, Card, SectionHeading, Spinner } from '../components/ui'
+import { usePersistentState } from '../hooks/usePersistentState'
 import { useReviewPlan, useUpdateReviewPlan } from '../hooks/useReviewPlan'
 import { useFieldMutations } from '../hooks/useTagFields'
 import { percentLabel } from '../format'
@@ -17,11 +18,75 @@ import type { TagField, TagOption } from '../types'
  */
 const LEADING_SECTIONS = PLAN_SECTIONS.filter((key) => key !== 'other')
 
-function Section({ id, title, children }: { id: string; title: string; children: ReactNode }) {
+/**
+ * How a folded section or field block hides its body: invisible and
+ * zero-height rather than unmounted. An unmounted box would come back showing
+ * whatever the plan query held -- which, for a box saved on the very click
+ * that folded it, can still be the text from before the save. Staying mounted
+ * also keeps each box laid out at its full width, so it is already the right
+ * height when it unfolds. `invisible` takes the boxes out of the tab order.
+ */
+const FOLDED = 'invisible h-0 overflow-hidden'
+
+/** The chevron on anything that folds: pointing down when open, right when folded. */
+function FoldChevron({ collapsed, size }: { collapsed: boolean; size: number }) {
+  return (
+    <ChevronDown
+      size={size}
+      aria-hidden="true"
+      className={`shrink-0 text-text-muted transition-transform ${collapsed ? '-rotate-90' : ''}`}
+    />
+  )
+}
+
+/**
+ * Where folds are remembered: one list per review of what is folded, section
+ * ids and field blocks alike, kept in the browser since it is how the page is
+ * laid out on this machine rather than part of the review.
+ */
+const foldStorageKey = (projectId: number) => `planCollapsed:${projectId}`
+const fieldFoldId = (fieldId: number) => `field-${fieldId}`
+
+/**
+ * A plan section whose heading folds it away, since answers stretch to their
+ * full length and scrolling past every one of them to reach the next gets old.
+ */
+function Section({
+  id,
+  title,
+  collapsed,
+  onToggle,
+  children,
+}: {
+  id: string
+  title: string
+  collapsed: boolean
+  onToggle: () => void
+  children: ReactNode
+}) {
+  const bodyId = `${id}-body`
   return (
     <section id={id} className="scroll-mt-8">
-      <h2 className="font-serif text-xl text-text">{title}</h2>
-      <div className="mt-3 flex flex-col gap-3 text-sm leading-relaxed text-text">{children}</div>
+      <h2 className="font-serif text-xl text-text">
+        <button
+          type="button"
+          onClick={onToggle}
+          aria-expanded={!collapsed}
+          aria-controls={bodyId}
+          className="flex w-full items-center gap-2 text-left"
+        >
+          <FoldChevron collapsed={collapsed} size={18} />
+          {title}
+        </button>
+      </h2>
+      <div
+        id={bodyId}
+        className={`flex flex-col gap-3 text-sm leading-relaxed text-text ${
+          collapsed ? FOLDED : 'mt-3'
+        }`}
+      >
+        {children}
+      </div>
     </section>
   )
 }
@@ -61,35 +126,65 @@ function TagBoxes({
   )
 }
 
+/**
+ * A field's note and its tags' notes. Given `fold`, its header folds it to
+ * just the field's name: a field with many tags is a long run of boxes, and a
+ * review can have many fields. Adherence goes without, since its section is
+ * already one field and folds on its own.
+ */
 function FieldBlock({
   field,
   onSaveField,
   onSaveOption,
+  fold,
 }: {
   field: TagField
   onSaveField: (fieldId: number, description: string) => void
   onSaveOption: (optionId: number, description: string) => void
+  fold?: { collapsed: boolean; onToggle: () => void }
 }) {
+  const collapsed = fold?.collapsed ?? false
+  const bodyId = `field-${field.id}-body`
+  const name = (
+    <>
+      {field.is_protected && <Lock size={13} className="text-text-muted" />}
+      {field.name}
+    </>
+  )
   return (
     <Card className="p-5">
-      <SectionHeading className="mb-3">
-        {field.is_protected && <Lock size={13} className="text-text-muted" />}
-        {field.name}
-      </SectionHeading>
-      <PlanTextBox
-        id={`field-${field.id}`}
-        value={field.description}
-        rows={2}
-        placeholder="What does this field ask of a paper?"
-        onSave={(description) => onSaveField(field.id, description)}
-      />
-      {field.options.length > 0 && (
-        <div className="mt-4 flex flex-col gap-4 border-t border-border pt-4">
-          {field.options.map((option) => (
-            <TagBoxes key={option.id} option={option} depth={0} onSave={onSaveOption} />
-          ))}
-        </div>
+      {fold ? (
+        <h3>
+          <button
+            type="button"
+            onClick={fold.onToggle}
+            aria-expanded={!collapsed}
+            aria-controls={bodyId}
+            className="flex w-full items-center gap-1.5 text-left text-text"
+          >
+            <FoldChevron collapsed={collapsed} size={16} />
+            <SectionHeading as="span">{name}</SectionHeading>
+          </button>
+        </h3>
+      ) : (
+        <SectionHeading>{name}</SectionHeading>
       )}
+      <div id={bodyId} className={collapsed ? FOLDED : 'mt-3'}>
+        <PlanTextBox
+          id={`field-${field.id}`}
+          value={field.description}
+          rows={2}
+          placeholder="What does this field ask of a paper?"
+          onSave={(description) => onSaveField(field.id, description)}
+        />
+        {field.options.length > 0 && (
+          <div className="mt-4 flex flex-col gap-4 border-t border-border pt-4">
+            {field.options.map((option) => (
+              <TagBoxes key={option.id} option={option} depth={0} onSave={onSaveOption} />
+            ))}
+          </div>
+        )}
+      </div>
     </Card>
   )
 }
@@ -100,6 +195,7 @@ export default function ReviewPlanPage() {
   const { data: plan, isLoading } = useReviewPlan(projectId)
   const updatePlan = useUpdateReviewPlan(projectId)
   const { describeField, updateOption } = useFieldMutations(projectId)
+  const [collapsed, setCollapsed] = usePersistentState<string[]>(foldStorageKey(projectId), [])
 
   if (isLoading || !plan) {
     return (
@@ -127,6 +223,23 @@ export default function ReviewPlanPage() {
       : []),
     ['other', PLAN_PROMPTS.other.title],
   ]
+
+  // Everything on the page that folds. The stored list can also name
+  // sections or fields that are not on it any more; it is only ever read
+  // through this one, so those leftovers change nothing.
+  const foldIds = [
+    ...contents.map(([id]) => id),
+    ...otherFields.map((field) => fieldFoldId(field.id)),
+  ]
+  const isCollapsed = (id: string) => collapsed.includes(id)
+  const toggle = (id: string) =>
+    setCollapsed((ids) => (ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]))
+  const expand = (id: string) => setCollapsed((ids) => ids.filter((x) => x !== id))
+  const sectionProps = (id: string) => ({
+    id,
+    collapsed: isCollapsed(id),
+    onToggle: () => toggle(id),
+  })
 
   return (
     <div>
@@ -160,17 +273,43 @@ export default function ReviewPlanPage() {
               {plan.filled} of {plan.total} written
               {percent !== null && <span className="ml-1.5 font-medium">{percent}</span>}
             </span>
-            {complete ? (
-              <Badge tone="accent">Complete</Badge>
-            ) : (
-              <Badge tone="warning">Incomplete</Badge>
-            )}
+            <span className="flex items-center gap-1">
+              <Button
+                variant="ghost"
+                className="!px-2 !py-1 text-xs"
+                disabled={!foldIds.some(isCollapsed)}
+                onClick={() => setCollapsed([])}
+              >
+                <ChevronsUpDown size={14} /> Expand all
+              </Button>
+              <Button
+                variant="ghost"
+                className="!px-2 !py-1 text-xs"
+                disabled={foldIds.every(isCollapsed)}
+                // Field blocks too, so opening the fields section afterwards
+                // shows a list of field names to pick from.
+                onClick={() => setCollapsed(foldIds)}
+              >
+                <ChevronsDownUp size={14} /> Collapse all
+              </Button>
+              {complete ? (
+                <Badge tone="accent">Complete</Badge>
+              ) : (
+                <Badge tone="warning">Incomplete</Badge>
+              )}
+            </span>
           </div>
           <nav aria-label="Contents">
             <ul className="flex flex-wrap gap-x-5 gap-y-1.5 text-sm">
               {contents.map(([id, label]) => (
                 <li key={id}>
-                  <a href={`#${id}`} className="text-accent hover:underline">
+                  {/* Jumping to a folded section opens it: the heading alone
+                      is not what the link was clicked for. */}
+                  <a
+                    href={`#${id}`}
+                    onClick={() => expand(id)}
+                    className="text-accent hover:underline"
+                  >
                     {label}
                   </a>
                 </li>
@@ -180,13 +319,14 @@ export default function ReviewPlanPage() {
           <p className="mt-3 text-xs text-text-muted">
             Nothing here is required, and everything saves as you leave a box. The count covers the
             five written sections, a note on each field, and what each level of Adherence means.
-            Describing individual tags is optional, and shows up beside them while you tag.
+            Describing individual tags is optional, and shows up beside them while you tag. Click a
+            section's or a field's heading to fold it away.
           </p>
         </Card>
 
         <div className="mt-10 flex flex-col gap-10">
           {LEADING_SECTIONS.map((key) => (
-            <Section key={key} id={key} title={PLAN_PROMPTS[key].title}>
+            <Section key={key} {...sectionProps(key)} title={PLAN_PROMPTS[key].title}>
               <p className="text-text-muted">{PLAN_PROMPTS[key].prompt}</p>
               <PlanTextBox
                 id={`section-${key}`}
@@ -198,7 +338,7 @@ export default function ReviewPlanPage() {
           ))}
 
           {adherence && (
-            <Section id="adherence" title="What counts as adherent">
+            <Section {...sectionProps('adherence')} title="What counts as adherent">
               <p className="text-text-muted">
                 Adherence is the field that decides whether a paper survives the review, so it is
                 worth being exact about its three levels. This is the judgement that drifts most as
@@ -215,7 +355,7 @@ export default function ReviewPlanPage() {
           )}
 
           {otherFields.length > 0 && (
-            <Section id="fields" title="What the fields and tags mean">
+            <Section {...sectionProps('fields')} title="What the fields and tags mean">
               <p className="text-text-muted">
                 One block per field, generated from this review's own fields and tags, so a tag you
                 add later turns up here on its own. Each tag's weight is shown beside it; the
@@ -230,13 +370,17 @@ export default function ReviewPlanPage() {
                       describeField.mutate({ fieldId, description })
                     }
                     onSaveOption={saveOption}
+                    fold={{
+                      collapsed: isCollapsed(fieldFoldId(field.id)),
+                      onToggle: () => toggle(fieldFoldId(field.id)),
+                    }}
                   />
                 ))}
               </div>
             </Section>
           )}
 
-          <Section id="other" title={PLAN_PROMPTS.other.title}>
+          <Section {...sectionProps('other')} title={PLAN_PROMPTS.other.title}>
             <p className="text-text-muted">{PLAN_PROMPTS.other.prompt}</p>
             <PlanTextBox
               id="section-other"

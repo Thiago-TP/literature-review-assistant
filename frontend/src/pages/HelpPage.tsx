@@ -215,7 +215,10 @@ export default function HelpPage() {
               <strong>Review plan</strong> in the top right while you are working. It holds five
               written sections, a note on what each field asks, and what each level of{' '}
               <strong>Adherence</strong> means. Nothing in it is required, and every box saves by
-              itself when you click away.
+              itself when you click away. Boxes grow with what you write in them. 
+              Click the heading of a section, or of a field under <em>What the fields and tags mean</em>,
+              to fold it away, or use <strong>Collapse all</strong> to see just the headings.
+              Whatever you fold stays folded the next time you open the plan.
             </p>
             <p>
               Anything you write about a tag comes back to you where you need it: hover a tag while
