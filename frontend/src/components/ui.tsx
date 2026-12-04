@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef } from 'react'
+import { ChevronsDownUp, ChevronsUpDown } from 'lucide-react'
 import type {
   ButtonHTMLAttributes,
   InputHTMLAttributes,
@@ -131,6 +132,44 @@ export function Textarea({
       ref={ref}
       className={`w-full rounded-md border border-border bg-surface px-3 py-2 text-sm text-text placeholder:text-text-muted outline-none focus:border-accent ${autoGrow ? 'resize-none overflow-hidden' : ''} ${props.className ?? ''}`}
     />
+  )
+}
+
+/**
+ * "Expand all" and "Collapse all" for a list of things that fold, given the
+ * ids of everything that can fold and of what is folded now. Each button is
+ * disabled when there is nothing for it to do. `folded` may name things no
+ * longer on the page (a deleted field, say); only `ids` are counted.
+ */
+export function FoldAllButtons<Id extends string | number>({
+  ids,
+  folded,
+  onChange,
+}: {
+  ids: readonly Id[]
+  folded: readonly Id[]
+  onChange: (folded: Id[]) => void
+}) {
+  const isFolded = (id: Id) => folded.includes(id)
+  return (
+    <span className="flex items-center gap-1">
+      <Button
+        variant="ghost"
+        className="!px-2 !py-1 text-xs"
+        disabled={!ids.some(isFolded)}
+        onClick={() => onChange([])}
+      >
+        <ChevronsUpDown size={14} /> Expand all
+      </Button>
+      <Button
+        variant="ghost"
+        className="!px-2 !py-1 text-xs"
+        disabled={ids.every(isFolded)}
+        onClick={() => onChange([...ids])}
+      >
+        <ChevronsDownUp size={14} /> Collapse all
+      </Button>
+    </span>
   )
 }
 
