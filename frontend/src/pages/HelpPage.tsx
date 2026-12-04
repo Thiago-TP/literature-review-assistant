@@ -324,6 +324,31 @@ export default function HelpPage() {
                 Every field has at least one tag. The paper is fully tagged.
               </p>
               <p className="flex items-center gap-2">
+                <span
+                  className="flex h-4 w-4 shrink-0 items-center justify-center rounded"
+                  style={{ backgroundColor: 'var(--color-danger)' }}
+                  aria-hidden="true"
+                >
+                  <svg viewBox="0 0 10 10" className="h-4 w-4">
+                    <line
+                      x1="2"
+                      y1="8"
+                      x2="8"
+                      y2="2"
+                      stroke="var(--color-danger-fg)"
+                      strokeWidth="0.9"
+                      strokeLinecap="round"
+                    />
+                  </svg>
+                </span>
+                {/* One flex item: bare text beside <strong> would split into columns. */}
+                <span>
+                  Tagged <strong>Insufficient</strong> for Adherence. The paper is out of the
+                  review, so how many of its other fields are tagged stops mattering, and the tile
+                  says so instead of showing its progress.
+                </span>
+              </p>
+              <p className="flex items-center gap-2">
                 <Star
                   size={15}
                   fill="#f5c518"
@@ -347,13 +372,14 @@ export default function HelpPage() {
             </div>
             <p>
               Hovering a tile spells all of that out in words. The heading shows how many papers
-              are fully tagged and what share of the review that is, and clicking the heading folds
-              the panel away when you want the room.
+              are fully tagged and what share that is of the papers still in the review: those
+              tagged Insufficient are left out of both numbers, here and on the dashboard. Clicking
+              the heading folds the panel away when you want the room.
             </p>
             <Figure
               name="overview"
               alt="The progress overview: a row of coloured tiles with corner badges, above a legend"
-              caption="Colour for progress, corners for rated and noted."
+              caption="Colour for progress, struck-through red for insufficient adherence, corners for rated and noted."
             />
           </Section>
 

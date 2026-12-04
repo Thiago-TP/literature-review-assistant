@@ -3,8 +3,9 @@ lookup routers so dedup + serialization logic lives in exactly one place."""
 
 from __future__ import annotations
 
-from sqlmodel import Session, select
+from sqlmodel import Session, col, select
 
+from app.constants import ADHERENCE_FIELD, INSUFFICIENT_ADHERENCE
 from app.models import Paper, TagAssignment, TagField, TagOption
 from app.schemas import PaperDetail, PaperListItem
 from app.services import highlights as highlights_service
@@ -31,6 +32,43 @@ def option_id_to_field_id(session: Session, project_id: int) -> dict[int, int]:
         .where(TagField.project_id == project_id)
     ).all()
     return dict(rows)
+
+
+def insufficient_adherence_option_ids(session: Session, project_id: int) -> set[int]:
+    """The tags that mark a paper as not adherent enough to matter: Adherence's
+    protected Insufficient level and any subtopic added beneath it.
+
+    Found by the protected names rather than by remembered ids, which is safe
+    because protected tags cannot be renamed or deleted.
+    """
+    rows = session.exec(
+        select(TagOption.id, TagOption.parent_id, TagOption.value)
+        .join(TagField, TagOption.field_id == TagField.id)
+        .where(
+            TagField.project_id == project_id,
+            TagField.name == ADHERENCE_FIELD,
+            col(TagField.is_protected).is_(True),
+        )
+    ).all()
+    children: dict[int | None, list[int]] = {}
+    for option_id, parent_id, _value in rows:
+        children.setdefault(parent_id, []).append(option_id)
+    found: set[int] = set()
+    pending = [
+        option_id
+        for option_id, parent_id, value in rows
+        if parent_id is None and value == INSUFFICIENT_ADHERENCE
+    ]
+    while pending:
+        option_id = pending.pop()
+        found.add(option_id)
+        pending.extend(children.get(option_id, []))
+    return found
+
+
+def is_insufficiently_adherent(paper: Paper, insufficient_option_ids: set[int]) -> bool:
+    """Whether the paper carries one of `insufficient_adherence_option_ids`."""
+    return any(a.tag_option_id in insufficient_option_ids for a in paper.tag_assignments)
 
 
 def paper_score(paper: Paper) -> float:
@@ -71,8 +109,13 @@ def paper_to_detail(paper: Paper) -> PaperDetail:
 
 
 def paper_to_list_item(
-    paper: Paper, option_to_field: dict[int, int], total_field_count: int
+    paper: Paper,
+    option_to_field: dict[int, int],
+    total_field_count: int,
+    insufficient_option_ids: set[int],
 ) -> PaperListItem:
+    """`option_to_field` and `insufficient_option_ids` describe the project's
+    tags, so callers build them once per request rather than once per paper."""
     filled_fields = {
         option_to_field[a.tag_option_id]
         for a in paper.tag_assignments
@@ -90,6 +133,7 @@ def paper_to_list_item(
         notes=paper.notes,
         rating=paper.rating,
         score=paper_score(paper),
+        insufficient_adherence=is_insufficiently_adherent(paper, insufficient_option_ids),
     )
 
 

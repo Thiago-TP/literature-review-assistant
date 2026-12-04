@@ -55,6 +55,8 @@ export interface PaperListItem {
   notes: string
   rating: number | null
   score: number
+  /** Tagged Adherence > Insufficient, or a subtopic of it. */
+  insufficient_adherence: boolean
 }
 
 export type PaperSource = 'xlsx_import' | 'crossref_doi' | 'crossref_title' | 'manual'
@@ -154,6 +156,8 @@ export interface TagDistributionEntry {
 
 export interface DashboardStats {
   total_papers: number
+  /** Papers not tagged Insufficient for Adherence; what fully_tagged_count is out of. */
+  in_review_count: number
   fully_tagged_count: number
   rated_count: number
   with_notes_count: number

@@ -8,6 +8,7 @@ import { Card, EmptyState, Input, Label, SECTION_HEADING_GAP, SectionHeading, Sp
 import ThemeToggle from '../components/ThemeToggle'
 import HelpLink from '../components/HelpLink'
 import {
+  FULLY_TAGGED_HINT,
   percentLabel,
   ratingHint,
   scoreHint,
@@ -107,8 +108,9 @@ export default function DashboardPage() {
               <StatTile label="Papers" value={String(stats.total_papers)} />
               <StatTile
                 label="Fully tagged"
-                value={`${stats.fully_tagged_count}/${stats.total_papers}`}
-                percent={percentLabel(stats.fully_tagged_count, stats.total_papers)}
+                value={`${stats.fully_tagged_count}/${stats.in_review_count}`}
+                percent={percentLabel(stats.fully_tagged_count, stats.in_review_count)}
+                hint={FULLY_TAGGED_HINT}
               />
               <StatTile
                 label="Rated"
