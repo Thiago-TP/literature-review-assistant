@@ -43,7 +43,7 @@ export default function BulkImportModal({ projectId, onClose }: { projectId: num
     if (!preview) return
     setCommitting(true)
     try {
-      const response = await importApi.commit(projectId, preview.rows, actions)
+      const response = await importApi.commit(projectId, preview.rows, actions, preview.file_name)
       setResult({ added: response.added_count, skipped: response.skipped_count })
       queryClient.invalidateQueries({ queryKey: ['projects', projectId, 'papers'] })
       queryClient.invalidateQueries({ queryKey: ['projects'] })

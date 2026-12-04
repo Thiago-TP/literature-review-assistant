@@ -15,6 +15,18 @@ export function usePapers(projectId: number) {
   return useQuery({ queryKey: ['projects', projectId, 'papers'], queryFn: () => papersApi.list(projectId) })
 }
 
+/**
+ * The review's papers by the spreadsheet each came from. Under the papers
+ * key, so an import, an added or deleted paper -- anything that refreshes the
+ * list -- refreshes the groups too.
+ */
+export function usePaperGroups(projectId: number) {
+  return useQuery({
+    queryKey: ['projects', projectId, 'papers', 'groups'],
+    queryFn: () => papersApi.groups(projectId),
+  })
+}
+
 export function usePaper(projectId: number, paperId: number | null) {
   return useQuery({
     queryKey: ['projects', projectId, 'papers', paperId],

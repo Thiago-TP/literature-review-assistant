@@ -201,6 +201,16 @@ export default function HelpPage() {
               <strong>Filter</strong> on while the panel is folded opens just the filter box.
             </p>
             <p>
+              A review built from several spreadsheets, say one export per theme, can follow
+              them one at a time. Each import remembers the file it came from, and once a review
+              has papers from more than one, <strong>Split by file</strong> appears beside{' '}
+              <strong>Filter</strong>. With it on, the tiles come in a section per file, each
+              with its own count of fully tagged papers, and the arrows go through one file's
+              papers before moving to the next. Papers added one by one have a section of their
+              own, and so do papers imported before files were recorded, since which file those
+              came from is not known. Turn it off to see the review as one again.
+            </p>
+            <p>
               <strong>Highlighting.</strong> Press <strong>Highlight</strong> above the title to
               turn the highlighter on, then select any part of the title or abstract to mark it.
               Marks are saved with the paper and are still there when you come back to it. Click a
@@ -435,7 +445,10 @@ export default function HelpPage() {
               <strong>Dashboard</strong> in the top right of a review summarises the whole thing:
               how many papers are fully tagged, rated and annotated, which tags you have used most,
               and your highest-scoring papers. Click any paper in either list to jump straight to
-              it.
+              it. In a review with papers from several spreadsheets, <strong>Split by file</strong>{' '}
+              shows those numbers, the tag distribution and the top papers once per file instead;
+              the list of all papers below stays whole. The average score is still read against
+              the best score in the whole review, so the files can be compared.
             </p>
             <p>
               The averages are shown against the scale they are read on. Rating is out of five.

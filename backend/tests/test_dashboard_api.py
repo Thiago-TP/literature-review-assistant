@@ -178,3 +178,37 @@ def test_dashboard_reports_the_scales_the_averages_are_read_against(client, proj
     # High: rating 4 + a tag weighted 2. Low: rating 1, no tags.
     assert body["max_score"] == 6
     assert body["average_score"] == 3.5
+
+
+def test_dashboard_by_group_summarises_each_file_on_one_score_scale(client, project):
+    from tests.conftest import SAMPLE_CSV_PATH
+
+    pid = project["id"]
+    with SAMPLE_CSV_PATH.open("rb") as f:
+        preview = client.post(
+            f"/api/projects/{pid}/import/preview", files={"file": ("ml.csv", f, "text/csv")}
+        ).json()
+    client.post(
+        f"/api/projects/{pid}/import/commit",
+        json={
+            "rows": preview["rows"],
+            "actions": {r["row_index"]: "add" for r in preview["rows"]},
+            "file_name": "ml.csv",
+        },
+    )
+    single = client.post(f"/api/projects/{pid}/papers", json={"title": "Typed in"}).json()["paper"]
+    client.put(f"/api/projects/{pid}/papers/{single['id']}/rating", json={"rating": 5})
+
+    groups = client.get(f"/api/projects/{pid}/dashboard/groups").json()
+    assert [(g["label"], g["stats"]["total_papers"]) for g in groups] == [
+        ("ml.csv", 5),
+        ("Added one by one", 1),
+    ]
+    file_stats, single_stats = groups[0]["stats"], groups[1]["stats"]
+    assert single_stats["rated_count"] == 1 and file_stats["rated_count"] == 0
+    assert [p["id"] for p in single_stats["top_papers"]] == [single["id"]]
+    # The best score is the review's, in every group.
+    assert file_stats["max_score"] == single_stats["max_score"] == 5
+    # The whole-review dashboard is unchanged.
+    whole = client.get(f"/api/projects/{pid}/dashboard").json()
+    assert whole["total_papers"] == 6 and whole["max_score"] == 5

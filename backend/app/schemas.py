@@ -161,6 +161,10 @@ class PaperListItem(BaseModel):
     # Every tag the paper carries, at any depth, for filtering the list by tag
     # without fetching each paper.
     tag_option_ids: list[int]
+    # Where it came from, for splitting progress by spreadsheet: the import
+    # it came in with, if it was imported since files were recorded.
+    source: PaperSource
+    import_batch_id: int | None
 
 
 class HighlightRead(BaseModel):
@@ -258,11 +262,17 @@ class ImportPreviewResponse(BaseModel):
     rows: list[ImportPreviewRow]
     new_count: int
     duplicate_count: int
+    # The uploaded file's name, to hand back with the commit: the preview
+    # holds no state between the two requests.
+    file_name: str | None = None
 
 
 class ImportCommitRequest(BaseModel):
     rows: list[ImportPreviewRow]
     actions: dict[int, Literal["add", "skip"]]  # row_index -> action
+    # Recorded as the import the added papers came in with. Without one,
+    # they are imported as before, with no file to group them by.
+    file_name: str | None = None
 
 
 class ImportCommitResponse(BaseModel):
@@ -332,3 +342,24 @@ class DashboardStats(BaseModel):
     max_score: float
     tag_distribution: list[TagDistributionEntry]
     top_papers: list[PaperListItem]
+
+
+class PaperGroupRead(BaseModel):
+    """A review's papers from one spreadsheet, or from no recorded one."""
+
+    # "file:<id>" for a spreadsheet; "earlier" for papers imported before
+    # files were recorded; "single" for papers added one by one.
+    key: str
+    label: str
+    kind: Literal["earlier", "file", "single"]
+    imported_at: datetime | None
+    paper_ids: list[int]
+
+
+class DashboardGroupRead(BaseModel):
+    """The dashboard's summary of one group of papers."""
+
+    key: str
+    label: str
+    kind: Literal["earlier", "file", "single"]
+    stats: DashboardStats

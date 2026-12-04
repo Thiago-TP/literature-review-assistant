@@ -136,6 +136,8 @@ def paper_to_list_item(
         score=paper_score(paper),
         insufficient_adherence=is_insufficiently_adherent(paper, insufficient_option_ids),
         tag_option_ids=sorted(a.tag_option_id for a in paper.tag_assignments),
+        source=paper.source,
+        import_batch_id=paper.import_batch_id,
     )
 
 

@@ -61,6 +61,9 @@ export interface PaperListItem {
   insufficient_adherence: boolean
   /** Every tag the paper carries, at any depth. */
   tag_option_ids: number[]
+  source: PaperSource
+  /** The spreadsheet import it came in with; null if added by hand or imported before files were recorded. */
+  import_batch_id: number | null
 }
 
 export type PaperSource = 'xlsx_import' | 'crossref_doi' | 'crossref_title' | 'manual'
@@ -128,6 +131,8 @@ export interface ImportPreviewResponse {
   rows: ImportPreviewRow[]
   new_count: number
   duplicate_count: number
+  /** The uploaded file's name, handed back with the commit. */
+  file_name: string | null
 }
 
 export interface ImportCommitResponse {
@@ -175,4 +180,24 @@ export interface DashboardStats {
   max_score: number
   tag_distribution: TagDistributionEntry[]
   top_papers: PaperListItem[]
+}
+
+/**
+ * Papers grouped by where they came from: one group per spreadsheet
+ * ("file:<id>"), plus "earlier" for imports from before files were recorded
+ * and "single" for papers added one by one. In the order they are shown.
+ */
+export interface PaperGroup {
+  key: string
+  label: string
+  kind: 'earlier' | 'file' | 'single'
+  imported_at: string | null
+  paper_ids: number[]
+}
+
+export interface DashboardGroup {
+  key: string
+  label: string
+  kind: 'earlier' | 'file' | 'single'
+  stats: DashboardStats
 }

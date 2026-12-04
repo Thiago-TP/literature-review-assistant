@@ -150,6 +150,7 @@ export default function ProgressOverview({
   below,
   outsideFilterId = null,
   filtered = false,
+  groups,
 }: {
   /** In the order to show them, which is also the order they are worked through. */
   papers: PaperListItem[]
@@ -177,15 +178,126 @@ export default function ProgressOverview({
   outsideFilterId?: number | null
   /** Whether a filter is narrowing `papers` down. */
   filtered?: boolean
+  /**
+   * The spreadsheets papers came from, when progress is split by file: the
+   * grid becomes one section per group, each with its own count, in the
+   * order given -- which `papers` should already follow, so the sections
+   * read in the order previous and next walk them.
+   */
+  groups?: { key: string; label: string; title?: string; ids: Set<number> }[]
 }) {
   // Out of the papers still in the review, as on the dashboard: one tagged
   // Insufficient has no more tags to collect, so it is in neither number.
+  const tallyOf = (list: PaperListItem[]) => {
+    const inReview = list.filter((p) => p.id !== outsideFilterId && !p.insufficient_adherence)
+    const fullyTagged = inReview.filter(
+      (p) => p.total_field_count > 0 && p.filled_field_count === p.total_field_count
+    ).length
+    return {
+      fullyTagged,
+      inReview: inReview.length,
+      percent: percentLabel(fullyTagged, inReview.length),
+    }
+  }
   const shown = papers.filter((paper) => paper.id !== outsideFilterId)
-  const inReview = shown.filter((paper) => !paper.insufficient_adherence)
-  const fullyTagged = inReview.filter(
-    (paper) => paper.total_field_count > 0 && paper.filled_field_count === paper.total_field_count
-  ).length
-  const percent = percentLabel(fullyTagged, inReview.length)
+  const { fullyTagged, inReview, percent } = tallyOf(papers)
+
+  // Each group's papers in the order given. A group the filter has emptied
+  // is left out; a paper in no group (one added a moment ago, before the
+  // groups caught up) goes in a section of its own rather than vanish.
+  type Section = { key: string; label: string; title?: string; papers: PaperListItem[] }
+  let sections: Section[] | undefined
+  if (groups) {
+    sections = groups
+      .map((group) => ({ ...group, papers: papers.filter((p) => group.ids.has(p.id)) }))
+      .filter((section) => section.papers.length > 0)
+    const grouped = new Set(groups.flatMap((group) => [...group.ids]))
+    const rest = papers.filter((p) => !grouped.has(p.id))
+    if (rest.length > 0) sections.push({ key: 'rest', label: 'Just added', papers: rest })
+  }
+
+  /** One paper's tile: its progress as colour, its rating and notes as corner badges. */
+  function renderTile(paper: PaperListItem) {
+    const complete = paper.total_field_count > 0 && paper.filled_field_count === paper.total_field_count
+    const isCurrent = paper.id === currentPaperId
+    const rated = paper.rating !== null
+    const hasNotes = paper.notes.trim().length > 0
+    const insufficient = paper.insufficient_adherence
+    const outside = paper.id === outsideFilterId
+    const summary = [
+      paper.title,
+      outside ? 'open, but outside the filter' : null,
+      // Placing a tile in time, for when the grid runs by year.
+      paper.year !== null ? String(paper.year) : 'no year',
+      insufficient ? 'insufficient adherence' : null,
+      `${paper.filled_field_count}/${paper.total_field_count} fields filled`,
+      rated ? `rated ${paper.rating}/${trimScale(MAX_RATING)}` : null,
+      hasNotes ? 'has notes' : null,
+      // The tile has no tags to name, so this is the plain total; the
+      // score beside the paper itself explains where it came from.
+      `score ${paper.score} (tag weights + rating)`,
+    ]
+      .filter(Boolean)
+      .join('\n')
+    return (
+      <button
+        key={paper.id}
+        role="listitem"
+        title={summary}
+        onClick={() => onSelect(paper.id)}
+        style={{
+          backgroundColor: insufficient
+            ? INSUFFICIENT_BG
+            : colorFor(paper.filled_field_count, paper.total_field_count),
+        }}
+        // The open paper is ringed; one outside the filter gets a dashed
+        // outline instead, which says "here for now" rather than "part of
+        // the set".
+        className={`relative h-7 w-7 rounded transition-transform hover:scale-110 ${
+          outside
+            ? 'outline-2 outline-offset-2 outline-dashed outline-accent'
+            : isCurrent
+              ? 'ring-2 ring-offset-2 ring-accent ring-offset-[var(--color-surface)]'
+              : ''
+        }`}
+      >
+        {/* First, so the corner badges sit on top of it. */}
+        {insufficient && <Strike className="absolute inset-0 h-full w-full" />}
+        {rated && (
+          <Star
+            size={10}
+            fill={STAR_FILL}
+            stroke={STAR_STROKE}
+            strokeWidth={2}
+            style={{ filter: BADGE_HALO }}
+            className="absolute left-[1px] top-[1px]"
+            aria-hidden="true"
+          />
+        )}
+        {hasNotes && (
+          <span
+            className="absolute bottom-[1px] right-[1px] flex h-3 w-3 items-center justify-center rounded-[3px]"
+            style={{ backgroundColor: NOTE_CHIP_BG, boxShadow: `0 0 0 0.5px ${NOTE_CHIP_RIM}` }}
+            aria-hidden="true"
+          >
+            <Pencil size={8} stroke={NOTE_CHIP_FG} strokeWidth={2.75} />
+          </span>
+        )}
+        {/* Top-right rather than centred: the notes chip now occupies the
+            bottom-right, and a centred check overlapped it. Completion is
+            still carried mainly by the tile turning the success colour --
+            the check is the redundant, non-colour encoding of it. */}
+        {complete && (
+          <Check
+            size={11}
+            strokeWidth={3.25}
+            className="absolute right-[1px] top-[1px] text-[var(--color-success-fg)]"
+            aria-hidden="true"
+          />
+        )}
+      </button>
+    )
+  }
 
   return (
     <section aria-labelledby={HEADING_ID}>
@@ -203,7 +315,7 @@ export default function ProgressOverview({
               <SectionHeading as="span">Review progress</SectionHeading>
             </span>
             <span className="text-xs font-normal text-text-muted" title={FULLY_TAGGED_HINT}>
-              {fullyTagged} of {inReview.length} fully tagged
+              {fullyTagged} of {inReview} fully tagged
               {percent !== null && <span className="ml-1.5 font-medium text-text">{percent}</span>}
             </span>
           </button>
@@ -216,89 +328,35 @@ export default function ProgressOverview({
       {filtered && shown.length === 0 && (
         <p className="mb-2 text-xs text-text-muted">No papers match the filter.</p>
       )}
-      <div className="flex flex-wrap gap-1.5" role="list">
-      {papers.map((paper) => {
-        const complete = paper.total_field_count > 0 && paper.filled_field_count === paper.total_field_count
-        const isCurrent = paper.id === currentPaperId
-        const rated = paper.rating !== null
-        const hasNotes = paper.notes.trim().length > 0
-        const insufficient = paper.insufficient_adherence
-        const outside = paper.id === outsideFilterId
-        const summary = [
-          paper.title,
-          outside ? 'open, but outside the filter' : null,
-          // Placing a tile in time, for when the grid runs by year.
-          paper.year !== null ? String(paper.year) : 'no year',
-          insufficient ? 'insufficient adherence' : null,
-          `${paper.filled_field_count}/${paper.total_field_count} fields filled`,
-          rated ? `rated ${paper.rating}/${trimScale(MAX_RATING)}` : null,
-          hasNotes ? 'has notes' : null,
-          // The tile has no tags to name, so this is the plain total; the
-          // score beside the paper itself explains where it came from.
-          `score ${paper.score} (tag weights + rating)`,
-        ]
-          .filter(Boolean)
-          .join('\n')
-        return (
-          <button
-            key={paper.id}
-            role="listitem"
-            title={summary}
-            onClick={() => onSelect(paper.id)}
-            style={{
-              backgroundColor: insufficient
-                ? INSUFFICIENT_BG
-                : colorFor(paper.filled_field_count, paper.total_field_count),
-            }}
-            // The open paper is ringed; one outside the filter gets a dashed
-            // outline instead, which says "here for now" rather than "part of
-            // the set".
-            className={`relative h-7 w-7 rounded transition-transform hover:scale-110 ${
-              outside
-                ? 'outline-2 outline-offset-2 outline-dashed outline-accent'
-                : isCurrent
-                  ? 'ring-2 ring-offset-2 ring-accent ring-offset-[var(--color-surface)]'
-                  : ''
-            }`}
-          >
-            {/* First, so the corner badges sit on top of it. */}
-            {insufficient && <Strike className="absolute inset-0 h-full w-full" />}
-            {rated && (
-              <Star
-                size={10}
-                fill={STAR_FILL}
-                stroke={STAR_STROKE}
-                strokeWidth={2}
-                style={{ filter: BADGE_HALO }}
-                className="absolute left-[1px] top-[1px]"
-                aria-hidden="true"
-              />
-            )}
-            {hasNotes && (
-              <span
-                className="absolute bottom-[1px] right-[1px] flex h-3 w-3 items-center justify-center rounded-[3px]"
-                style={{ backgroundColor: NOTE_CHIP_BG, boxShadow: `0 0 0 0.5px ${NOTE_CHIP_RIM}` }}
-                aria-hidden="true"
-              >
-                <Pencil size={8} stroke={NOTE_CHIP_FG} strokeWidth={2.75} />
-              </span>
-            )}
-            {/* Top-right rather than centred: the notes chip now occupies the
-                bottom-right, and a centred check overlapped it. Completion is
-                still carried mainly by the tile turning the success colour --
-                the check is the redundant, non-colour encoding of it. */}
-            {complete && (
-              <Check
-                size={11}
-                strokeWidth={3.25}
-                className="absolute right-[1px] top-[1px] text-[var(--color-success-fg)]"
-                aria-hidden="true"
-              />
-            )}
-          </button>
-        )
-      })}
-      </div>
+      {sections ? (
+        <div className="flex flex-col gap-4">
+          {sections.map((section) => {
+            const tally = tallyOf(section.papers)
+            return (
+              <div key={section.key}>
+                <div className="mb-1.5 flex items-baseline justify-between gap-3 text-xs">
+                  <span className="min-w-0 truncate font-medium text-text" title={section.title}>
+                    {section.label}
+                  </span>
+                  <span className="shrink-0 text-text-muted" title={FULLY_TAGGED_HINT}>
+                    {tally.fullyTagged} of {tally.inReview} fully tagged
+                    {tally.percent !== null && (
+                      <span className="ml-1.5 font-medium text-text">{tally.percent}</span>
+                    )}
+                  </span>
+                </div>
+                <div className="flex flex-wrap gap-1.5" role="list" aria-label={section.label}>
+                  {section.papers.map(renderTile)}
+                </div>
+              </div>
+            )
+          })}
+        </div>
+      ) : (
+        <div className="flex flex-wrap gap-1.5" role="list">
+          {papers.map(renderTile)}
+        </div>
+      )}
         <Legend />
       </div>
     </section>
