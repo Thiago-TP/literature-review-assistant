@@ -3,6 +3,7 @@ def test_dashboard_on_empty_project(client, project):
     assert resp.status_code == 200
     body = resp.json()
     assert body["total_papers"] == 0
+    assert body["in_review_count"] == 0
     assert body["fully_tagged_count"] == 0
     assert body["rated_count"] == 0
     assert body["with_notes_count"] == 0
@@ -74,6 +75,8 @@ def test_dashboard_fully_tagged_count(client, project):
     fields = client.get(f"/api/projects/{project['id']}/fields").json()
     adherence = next(f for f in fields if f["name"] == "Adherence")
     contribution = next(f for f in fields if f["name"] == "Contribution Type")
+    # Not Insufficient, which would take the paper out of the count altogether.
+    sufficient = next(o for o in adherence["options"] if o["value"] == "Sufficient")
 
     fully_tagged = client.post(
         f"/api/projects/{project['id']}/papers", json={"title": "Full"}
@@ -83,17 +86,46 @@ def test_dashboard_fully_tagged_count(client, project):
     ).json()["paper"]
 
     client.post(
-        f"/api/projects/{project['id']}/papers/{fully_tagged['id']}/tags/{adherence['options'][0]['id']}"
+        f"/api/projects/{project['id']}/papers/{fully_tagged['id']}/tags/{sufficient['id']}"
     )
     client.post(
         f"/api/projects/{project['id']}/papers/{fully_tagged['id']}/tags/{contribution['options'][0]['id']}"
     )
     client.post(
-        f"/api/projects/{project['id']}/papers/{partially_tagged['id']}/tags/{adherence['options'][0]['id']}"
+        f"/api/projects/{project['id']}/papers/{partially_tagged['id']}/tags/{sufficient['id']}"
     )
 
     body = client.get(f"/api/projects/{project['id']}/dashboard").json()
     assert body["fully_tagged_count"] == 1
+    assert body["in_review_count"] == 2
+
+
+def test_dashboard_fully_tagged_leaves_out_insufficient_papers(client, project):
+    """A paper tagged Insufficient is out of the review: it counts neither
+    towards the fully tagged papers nor among those they are a share of.
+    Papers with no Adherence tag yet are still in."""
+    base = f"/api/projects/{project['id']}"
+    fields = client.get(f"{base}/fields").json()
+    adherence = next(f for f in fields if f["name"] == "Adherence")
+    contribution = next(f for f in fields if f["name"] == "Contribution Type")
+    level = {o["value"]: o["id"] for o in adherence["options"]}
+    other = contribution["options"][0]["id"]
+
+    def new_paper(title, *option_ids):
+        paper = client.post(f"{base}/papers", json={"title": title}).json()["paper"]
+        for option_id in option_ids:
+            client.post(f"{base}/papers/{paper['id']}/tags/{option_id}")
+
+    new_paper("Insufficient, every field tagged", level["Insufficient"], other)
+    new_paper("Insufficient only", level["Insufficient"])
+    new_paper("Partial, every field tagged", level["Partial"], other)
+    new_paper("Sufficient, every field tagged", level["Sufficient"], other)
+    new_paper("Not judged yet")
+
+    body = client.get(f"{base}/dashboard").json()
+    assert body["total_papers"] == 5
+    assert body["in_review_count"] == 3
+    assert body["fully_tagged_count"] == 2
 
 
 def test_dashboard_with_notes_count(client, project):

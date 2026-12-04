@@ -1,7 +1,7 @@
 import { type ReactNode } from 'react'
 import { Check, ChevronDown, ChevronRight, Pencil, Star } from 'lucide-react'
 import type { PaperListItem } from '../types'
-import { percentLabel, trimScale } from '../format'
+import { FULLY_TAGGED_HINT, percentLabel, trimScale } from '../format'
 import { MAX_RATING } from '../constants'
 import { usePersistentState } from '../hooks/usePersistentState'
 import { SectionHeading } from './ui'
@@ -59,6 +59,33 @@ function colorFor(filled: number, total: number): string {
   return SEQUENTIAL_STEPS[index]
 }
 
+/**
+ * A paper tagged Insufficient for Adherence is out of the review in all but
+ * name, so its tile drops the progress ramp -- how many fields it has would
+ * otherwise keep asking for tags nobody needs -- for the danger colour, struck
+ * through. The stroke is the non-colour half of the signal, for anyone who
+ * cannot tell the red from the ramp.
+ */
+const INSUFFICIENT_BG = 'var(--color-danger)'
+
+/** The strike across an insufficiently adherent tile, bottom-left to top-right. */
+function Strike({ className }: { className: string }) {
+  // In a 10-unit box so the stroke keeps its proportions at tile and legend size.
+  return (
+    <svg viewBox="0 0 10 10" className={`pointer-events-none ${className}`} aria-hidden="true">
+      <line
+        x1="2"
+        y1="8"
+        x2="8"
+        y2="2"
+        stroke="var(--color-danger-fg)"
+        strokeWidth="0.9"
+        strokeLinecap="round"
+      />
+    </svg>
+  )
+}
+
 /** One small square in the legend's ramp. */
 function Swatch({ color, children }: { color: string; children?: ReactNode }) {
   return (
@@ -93,6 +120,12 @@ function Legend() {
           <Check size={8} strokeWidth={3.5} className="text-[var(--color-success-fg)]" />
         </Swatch>
         every field tagged
+      </span>
+      <span className="flex items-center gap-1.5">
+        <Swatch color={INSUFFICIENT_BG}>
+          <Strike className="h-3 w-3" />
+        </Swatch>
+        insufficient adherence
       </span>
       <span className="flex items-center gap-1.5">
         <Star size={11} fill={STAR_FILL} stroke={STAR_STROKE} strokeWidth={2} className="shrink-0" />
@@ -130,10 +163,13 @@ export default function ProgressOverview({
 }) {
   const [collapsed, setCollapsed] = usePersistentState(COLLAPSED_KEY, false)
 
-  const fullyTagged = papers.filter(
+  // Out of the papers still in the review, as on the dashboard: one tagged
+  // Insufficient has no more tags to collect, so it is in neither number.
+  const inReview = papers.filter((paper) => !paper.insufficient_adherence)
+  const fullyTagged = inReview.filter(
     (paper) => paper.total_field_count > 0 && paper.filled_field_count === paper.total_field_count
   ).length
-  const percent = percentLabel(fullyTagged, papers.length)
+  const percent = percentLabel(fullyTagged, inReview.length)
 
   return (
     <section aria-labelledby={HEADING_ID}>
@@ -150,8 +186,8 @@ export default function ProgressOverview({
               {collapsed ? <ChevronRight size={16} /> : <ChevronDown size={16} />}
               <SectionHeading as="span">Review progress</SectionHeading>
             </span>
-            <span className="text-xs font-normal text-text-muted">
-              {fullyTagged} of {papers.length} fully tagged
+            <span className="text-xs font-normal text-text-muted" title={FULLY_TAGGED_HINT}>
+              {fullyTagged} of {inReview.length} fully tagged
               {percent !== null && <span className="ml-1.5 font-medium text-text">{percent}</span>}
             </span>
           </button>
@@ -166,10 +202,12 @@ export default function ProgressOverview({
         const isCurrent = paper.id === currentPaperId
         const rated = paper.rating !== null
         const hasNotes = paper.notes.trim().length > 0
+        const insufficient = paper.insufficient_adherence
         const summary = [
           paper.title,
           // Placing a tile in time, for when the grid runs by year.
           paper.year !== null ? String(paper.year) : 'no year',
+          insufficient ? 'insufficient adherence' : null,
           `${paper.filled_field_count}/${paper.total_field_count} fields filled`,
           rated ? `rated ${paper.rating}/${trimScale(MAX_RATING)}` : null,
           hasNotes ? 'has notes' : null,
@@ -185,11 +223,17 @@ export default function ProgressOverview({
             role="listitem"
             title={summary}
             onClick={() => onSelect(paper.id)}
-            style={{ backgroundColor: colorFor(paper.filled_field_count, paper.total_field_count) }}
+            style={{
+              backgroundColor: insufficient
+                ? INSUFFICIENT_BG
+                : colorFor(paper.filled_field_count, paper.total_field_count),
+            }}
             className={`relative h-7 w-7 rounded transition-transform hover:scale-110 ${
               isCurrent ? 'ring-2 ring-offset-2 ring-accent ring-offset-[var(--color-surface)]' : ''
             }`}
           >
+            {/* First, so the corner badges sit on top of it. */}
+            {insufficient && <Strike className="absolute inset-0 h-full w-full" />}
             {rated && (
               <Star
                 size={10}

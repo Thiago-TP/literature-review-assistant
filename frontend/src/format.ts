@@ -109,3 +109,9 @@ export function scorePartsFromTotals(score: number, rating: number | null): Scor
     { label: 'your rating', value: fromRating },
   ]
 }
+
+/** What "fully tagged" counts, wherever it is shown, so the two places agree in words too. */
+export const FULLY_TAGGED_HINT = [
+  'Papers with at least one tag in every field, out of the papers still in the review.',
+  'Papers tagged Insufficient for Adherence are left out of both numbers: they are out of the review, so their other tags no longer matter.',
+].join('\n')

@@ -131,6 +131,9 @@ class PaperListItem(BaseModel):
     notes: str
     rating: float | None
     score: float
+    # Tagged Adherence > Insufficient (or a subtopic of it): out of the review
+    # in all but name, so its progress tile says so instead of nagging for tags.
+    insufficient_adherence: bool
 
 
 class HighlightRead(BaseModel):
@@ -279,6 +282,9 @@ class TagDistributionEntry(BaseModel):
 
 class DashboardStats(BaseModel):
     total_papers: int
+    # Papers not tagged Insufficient for Adherence: the ones still in the
+    # review, and so what `fully_tagged_count` is a share of.
+    in_review_count: int
     fully_tagged_count: int
     rated_count: int
     with_notes_count: int
