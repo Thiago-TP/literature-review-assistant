@@ -117,8 +117,13 @@ export default function FieldManagementPanel({ projectId, fields }: { projectId:
               )
             }}
           >
-            <Input value={optionRenameValue} onChange={(e) => setOptionRenameValue(e.target.value)} autoFocus />
-            <Button type="submit" variant="secondary">
+            <Input
+              className="min-w-0"
+              value={optionRenameValue}
+              onChange={(e) => setOptionRenameValue(e.target.value)}
+              autoFocus
+            />
+            <Button type="submit" variant="secondary" className="shrink-0">
               Save
             </Button>
           </form>
@@ -141,12 +146,13 @@ export default function FieldManagementPanel({ projectId, fields }: { projectId:
             }}
           >
             <Input
+              className="min-w-0"
               placeholder="New subtopic"
               value={newChildValue}
               onChange={(e) => setNewChildValue(e.target.value)}
               autoFocus
             />
-            <Button type="submit" variant="secondary">
+            <Button type="submit" variant="secondary" className="shrink-0">
               Add
             </Button>
           </form>
@@ -183,11 +189,12 @@ export default function FieldManagementPanel({ projectId, fields }: { projectId:
             }}
           >
             <Input
+              className="min-w-0"
               placeholder="New field (e.g. Domain)"
               value={newFieldName}
               onChange={(e) => setNewFieldName(e.target.value)}
             />
-            <Button type="submit" variant="secondary">
+            <Button type="submit" variant="secondary" className="shrink-0">
               <Plus size={15} /> Add field
             </Button>
           </form>
@@ -246,8 +253,13 @@ export default function FieldManagementPanel({ projectId, fields }: { projectId:
                     )
                   }}
                 >
-                  <Input value={renameValue} onChange={(e) => setRenameValue(e.target.value)} autoFocus />
-                  <Button type="submit" variant="secondary">
+                  <Input
+                    className="min-w-0"
+                    value={renameValue}
+                    onChange={(e) => setRenameValue(e.target.value)}
+                    autoFocus
+                  />
+                  <Button type="submit" variant="secondary" className="shrink-0">
                     Save
                   </Button>
                 </form>
@@ -285,11 +297,12 @@ export default function FieldManagementPanel({ projectId, fields }: { projectId:
                       }}
                     >
                       <Input
+                        className="min-w-0"
                         placeholder="New topic"
                         value={newRootOptionValue}
                         onChange={(e) => setNewRootOptionValue(e.target.value)}
                       />
-                      <Button type="submit" variant="secondary">
+                      <Button type="submit" variant="secondary" className="shrink-0">
                         <Plus size={14} />
                       </Button>
                     </form>

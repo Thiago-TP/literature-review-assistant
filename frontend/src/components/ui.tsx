@@ -14,6 +14,12 @@ const variants = {
   primary:
     'tracked-label bg-accent text-accent-fg hover:bg-[var(--color-accent-hover)] px-4 py-2.5 text-xs font-semibold',
   secondary: 'bg-surface text-text border border-border hover:bg-surface-muted px-3.5 py-2',
+  // A secondary button that is switched on: the primary colours, but the
+  // secondary's border, padding and type, so toggling one changes its colour
+  // and nothing else. Swapping to primary instead grew it a few pixels each
+  // way and nudged everything laid out after it.
+  toggled:
+    'bg-accent text-accent-fg border border-accent hover:bg-[var(--color-accent-hover)] hover:border-[var(--color-accent-hover)] px-3.5 py-2',
   ghost: 'text-text-muted hover:text-text hover:bg-surface-muted px-2.5 py-1.5',
   danger: 'tracked-label bg-danger text-danger-fg hover:opacity-90 px-4 py-2.5 text-xs font-semibold',
 }
