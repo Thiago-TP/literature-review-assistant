@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { AlertTriangle, ArrowLeft, ClipboardList, FilePlus, LayoutDashboard, UploadCloud, X } from 'lucide-react'
 import { useProject, useRememberLastViewed } from '../hooks/useProjects'
@@ -28,6 +28,7 @@ import {
   Label,
   SECTION_HEADING_GAP,
   SectionHeading,
+  Select,
   Spinner,
   StepBadge,
 } from '../components/ui'
@@ -36,13 +37,25 @@ import HelpLink from '../components/HelpLink'
 import { usePersistentState } from '../hooks/usePersistentState'
 import { ratingHint, scoreHint, scorePartsForPaper, trimScale } from '../format'
 import { MAX_RATING } from '../constants'
+import { isPaperOrder, PAPER_ORDERS, sortPapers, type PaperOrder } from '../paperOrder'
 
 export default function ReviewWorkspacePage() {
   const { projectId: projectIdParam } = useParams()
   const projectId = Number(projectIdParam)
 
   const { data: project } = useProject(projectId)
-  const { data: papers, isLoading: papersLoading } = usePapers(projectId)
+  const { data: papersAsAdded, isLoading: papersLoading } = usePapers(projectId)
+  const [storedOrder, setPaperOrder] = usePersistentState<PaperOrder>(
+    `paperOrder:${projectId}`,
+    'added'
+  )
+  const paperOrder = isPaperOrder(storedOrder) ? storedOrder : 'added'
+  // Sorted here, once, so the tiles, previous/next, the arrow keys,
+  // "Paper N of M" and Go to # all walk the same order.
+  const papers = useMemo(
+    () => papersAsAdded && sortPapers(papersAsAdded, paperOrder),
+    [papersAsAdded, paperOrder]
+  )
   const { data: fields } = useTagFields(projectId)
   const rememberLastViewed = useRememberLastViewed(projectId)
   const updatePaper = useUpdatePaper(projectId)
@@ -239,7 +252,29 @@ export default function ReviewWorkspacePage() {
       ) : (
         <div className="flex flex-col gap-6">
           <Card className="p-5">
-            <ProgressOverview papers={papers ?? []} currentPaperId={currentPaperId} onSelect={goToPaperId} />
+            <ProgressOverview
+              papers={papers ?? []}
+              currentPaperId={currentPaperId}
+              onSelect={goToPaperId}
+              controls={
+                <label className="flex items-center gap-1.5 text-xs text-text-muted">
+                  Order
+                  <Select
+                    value={paperOrder}
+                    onChange={(e) => {
+                      if (isPaperOrder(e.target.value)) setPaperOrder(e.target.value)
+                    }}
+                    title="The order papers are shown and stepped through in. Papers with no year come last when ordering by year."
+                  >
+                    {PAPER_ORDERS.map(({ value, label }) => (
+                      <option key={value} value={value}>
+                        {label}
+                      </option>
+                    ))}
+                  </Select>
+                </label>
+              }
+            />
           </Card>
 
           {paper && (
