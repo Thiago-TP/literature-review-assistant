@@ -330,6 +330,28 @@ def test_paper_list_item_includes_notes(client, project):
     assert list_item["notes"] == "Very relevant paper"
 
 
+def test_paper_list_item_carries_journal_and_tags_for_filtering(client, project):
+    base = f"/api/projects/{project['id']}"
+    fields = client.get(f"{base}/fields").json()
+    adherence = next(f for f in fields if f["name"] == "Adherence")
+    sufficient = next(o["id"] for o in adherence["options"] if o["value"] == "Sufficient")
+    field = client.post(f"{base}/fields", json={"name": "Domain"}).json()
+    topic = client.post(f"{base}/fields/{field['id']}/options", json={"value": "ML"}).json()
+    subtopic = client.post(
+        f"{base}/fields/{field['id']}/options",
+        json={"value": "DL", "parent_option_id": topic["id"]},
+    ).json()
+    paper = client.post(
+        f"{base}/papers", json={"title": "P", "source_title": "Journal of Screening"}
+    ).json()["paper"]
+    for option_id in (subtopic["id"], sufficient):
+        client.post(f"{base}/papers/{paper['id']}/tags/{option_id}")
+
+    item = client.get(f"{base}/papers").json()[0]
+    assert item["source_title"] == "Journal of Screening"
+    assert item["tag_option_ids"] == sorted([subtopic["id"], sufficient])
+
+
 def test_paper_list_item_flags_insufficient_adherence(client, project):
     base = f"/api/projects/{project['id']}"
     fields = client.get(f"{base}/fields").json()

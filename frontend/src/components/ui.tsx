@@ -43,12 +43,20 @@ export function Button({
  * numeric width utilities, so a `w-*` passed through `className` loses to it no
  * matter which order the classes appear in. Set the width on a wrapper element
  * instead — `className` is still the right place for everything else.
+ *
+ * `compact` is the small size of the compact `Select`, for controls that sit
+ * together in a card's header area rather than in a form of their own.
  */
-export function Input(props: InputHTMLAttributes<HTMLInputElement>) {
+export function Input({
+  compact = false,
+  className = '',
+  ...props
+}: InputHTMLAttributes<HTMLInputElement> & { compact?: boolean }) {
+  const size = compact ? 'px-2 py-1 text-xs' : 'px-3 py-2 text-sm'
   return (
     <input
       {...props}
-      className={`w-full rounded-md border border-border bg-surface px-3 py-2 text-sm text-text placeholder:text-text-muted outline-none focus:border-accent ${props.className ?? ''}`}
+      className={`w-full rounded-md border border-border bg-surface ${size} text-text placeholder:text-text-muted outline-none focus:border-accent ${className}`}
     />
   )
 }

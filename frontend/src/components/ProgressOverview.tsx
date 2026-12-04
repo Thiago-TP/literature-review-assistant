@@ -3,14 +3,10 @@ import { Check, ChevronDown, ChevronRight, Pencil, Star } from 'lucide-react'
 import type { PaperListItem } from '../types'
 import { FULLY_TAGGED_HINT, percentLabel, trimScale } from '../format'
 import { MAX_RATING } from '../constants'
-import { usePersistentState } from '../hooks/usePersistentState'
 import { SectionHeading } from './ui'
 
 const HEADING_ID = 'review-progress-heading'
 const GRID_ID = 'review-progress-grid'
-
-/** Whether the panel is retracted, remembered per browser. */
-const COLLAPSED_KEY = 'progressOverviewCollapsed'
 
 /**
  * Tiles are painted with a five-step ramp plus a success green, so a corner
@@ -148,24 +144,44 @@ export default function ProgressOverview({
   papers,
   currentPaperId,
   onSelect,
+  collapsed,
+  onToggleCollapsed,
   controls,
+  below,
+  outsideFilterId = null,
+  filtered = false,
 }: {
   /** In the order to show them, which is also the order they are worked through. */
   papers: PaperListItem[]
   currentPaperId: number | null
   onSelect: (paperId: number) => void
   /**
+   * Whether the grid is folded away. Kept by the page, which also decides
+   * whether the filter shows while it is (see `below`).
+   */
+  collapsed: boolean
+  onToggleCollapsed: () => void
+  /**
    * Controls over which papers the grid shows and in what order, at the
    * right of the header. Outside the fold button, and still there when the
    * grid is folded, because they also decide where previous and next go.
    */
   controls?: ReactNode
+  /** Shown under the header when given: the filter, when it is open. */
+  below?: ReactNode
+  /**
+   * The open paper when a filter is on that it does not match -- tagged out
+   * of it, say. It keeps its tile so the reviewer is not pulled off it
+   * mid-work, marked as outside the filter and left out of the counts.
+   */
+  outsideFilterId?: number | null
+  /** Whether a filter is narrowing `papers` down. */
+  filtered?: boolean
 }) {
-  const [collapsed, setCollapsed] = usePersistentState(COLLAPSED_KEY, false)
-
   // Out of the papers still in the review, as on the dashboard: one tagged
   // Insufficient has no more tags to collect, so it is in neither number.
-  const inReview = papers.filter((paper) => !paper.insufficient_adherence)
+  const shown = papers.filter((paper) => paper.id !== outsideFilterId)
+  const inReview = shown.filter((paper) => !paper.insufficient_adherence)
   const fullyTagged = inReview.filter(
     (paper) => paper.total_field_count > 0 && paper.filled_field_count === paper.total_field_count
   ).length
@@ -177,7 +193,7 @@ export default function ProgressOverview({
         <h2 id={HEADING_ID} className="min-w-0 flex-1">
           <button
             type="button"
-            onClick={() => setCollapsed((value) => !value)}
+            onClick={onToggleCollapsed}
             aria-expanded={!collapsed}
             aria-controls={GRID_ID}
             className="flex w-full flex-wrap items-center justify-between gap-x-4 gap-y-1 text-left"
@@ -194,8 +210,12 @@ export default function ProgressOverview({
         </h2>
         {controls}
       </div>
+      {below}
 
       <div id={GRID_ID} className={collapsed ? 'hidden' : 'mt-3'}>
+      {filtered && shown.length === 0 && (
+        <p className="mb-2 text-xs text-text-muted">No papers match the filter.</p>
+      )}
       <div className="flex flex-wrap gap-1.5" role="list">
       {papers.map((paper) => {
         const complete = paper.total_field_count > 0 && paper.filled_field_count === paper.total_field_count
@@ -203,8 +223,10 @@ export default function ProgressOverview({
         const rated = paper.rating !== null
         const hasNotes = paper.notes.trim().length > 0
         const insufficient = paper.insufficient_adherence
+        const outside = paper.id === outsideFilterId
         const summary = [
           paper.title,
+          outside ? 'open, but outside the filter' : null,
           // Placing a tile in time, for when the grid runs by year.
           paper.year !== null ? String(paper.year) : 'no year',
           insufficient ? 'insufficient adherence' : null,
@@ -228,8 +250,15 @@ export default function ProgressOverview({
                 ? INSUFFICIENT_BG
                 : colorFor(paper.filled_field_count, paper.total_field_count),
             }}
+            // The open paper is ringed; one outside the filter gets a dashed
+            // outline instead, which says "here for now" rather than "part of
+            // the set".
             className={`relative h-7 w-7 rounded transition-transform hover:scale-110 ${
-              isCurrent ? 'ring-2 ring-offset-2 ring-accent ring-offset-[var(--color-surface)]' : ''
+              outside
+                ? 'outline-2 outline-offset-2 outline-dashed outline-accent'
+                : isCurrent
+                  ? 'ring-2 ring-offset-2 ring-accent ring-offset-[var(--color-surface)]'
+                  : ''
             }`}
           >
             {/* First, so the corner badges sit on top of it. */}

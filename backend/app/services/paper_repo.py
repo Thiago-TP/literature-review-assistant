@@ -127,6 +127,7 @@ def paper_to_list_item(
         doi=paper.doi,
         authors=paper.authors,
         year=paper.year,
+        source_title=paper.source_title,
         order_index=paper.order_index,
         filled_field_count=len(filled_fields),
         total_field_count=total_field_count,
@@ -134,6 +135,7 @@ def paper_to_list_item(
         rating=paper.rating,
         score=paper_score(paper),
         insufficient_adherence=is_insufficiently_adherent(paper, insufficient_option_ids),
+        tag_option_ids=sorted(a.tag_option_id for a in paper.tag_assignments),
     )
 
 
