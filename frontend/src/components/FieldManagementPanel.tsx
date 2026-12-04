@@ -1,10 +1,38 @@
-import { useState } from 'react'
-import { ChevronDown, ChevronRight, Pencil, Plus, Trash2 } from 'lucide-react'
+import { useState, type ReactNode } from 'react'
+import { ChevronDown, ChevronRight, ListTree, Pencil, Plus, Trash2 } from 'lucide-react'
 import type { TagField, TagOption } from '../types'
 import { useFieldMutations } from '../hooks/useTagFields'
 import { usePersistentState } from '../hooks/usePersistentState'
-import { Button, Card, Input, SectionHeading } from './ui'
+import Sortable from './Sortable'
+import { Button, Card, Input, SectionHeading, Select } from './ui'
 import { MAX_TAG_WEIGHT } from '../constants'
+
+/**
+ * Where a tag could be moved to: every other tag of its field, named by its
+ * path. The tag itself and its own subtopics are left out, since a tag
+ * cannot go under itself.
+ */
+function moveDestinations(
+  options: TagOption[],
+  movingId: number,
+  path: string[] = []
+): { id: number; label: string }[] {
+  return options.flatMap((option) => {
+    if (option.id === movingId) return []
+    const here = [...path, option.value]
+    return [{ id: option.id, label: here.join(' › ') }, ...moveDestinations(option.children, movingId, here)]
+  })
+}
+
+/** The id of the tag `id` sits under, or null for a topic. */
+function parentOf(options: TagOption[], id: number, parent: number | null = null): number | null | undefined {
+  for (const option of options) {
+    if (option.id === id) return parent
+    const found = parentOf(option.children, id, option.id)
+    if (found !== undefined) return found
+  }
+  return undefined
+}
 
 function extractErrorMessage(error: unknown): string {
   if (error && typeof error === 'object' && 'message' in error) {
@@ -33,6 +61,9 @@ export default function FieldManagementPanel({ projectId, fields }: { projectId:
   const [addingChildToOptionId, setAddingChildToOptionId] = useState<number | null>(null)
   const [newChildValue, setNewChildValue] = useState('')
   const [newRootOptionValue, setNewRootOptionValue] = useState('')
+  const [movingOptionId, setMovingOptionId] = useState<number | null>(null)
+  // The destination picked, as the select holds it: '' for the top level.
+  const [moveTarget, setMoveTarget] = useState('')
 
   const mutations = useFieldMutations(projectId)
 
@@ -47,10 +78,55 @@ export default function FieldManagementPanel({ projectId, fields }: { projectId:
     )
   }
 
-  function renderOptionNode(option: TagOption, fieldId: number, isProtected: boolean, depth: number) {
+  /**
+   * One level of a field's tags -- its topics, or one tag's subtopics -- in an
+   * order of the reviewer's choosing. Dragging only moves a tag among its own
+   * level; changing level is what the move button beside it is for.
+   */
+  function renderOptionLevel(
+    options: TagOption[],
+    fieldId: number,
+    parentOptionId: number | null,
+    isProtected: boolean,
+    depth: number,
+    className: string
+  ) {
     return (
-      <div key={option.id} style={{ marginLeft: depth * 18 }}>
-        <div className="flex items-center gap-1 rounded-full bg-surface-muted py-1 pl-2.5 pr-1 text-xs text-text">
+      <Sortable
+        items={options}
+        label={(option) => option.value}
+        gripSize={12}
+        onReorder={(optionIds) =>
+          mutations.reorderOptions.mutate(
+            { fieldId, parentOptionId, optionIds },
+            { onError: (error) => alert(extractErrorMessage(error)) }
+          )
+        }
+        className={className}
+      >
+        {(option, grip, dragging) => renderOptionNode(option, fieldId, isProtected, depth, grip, dragging)}
+      </Sortable>
+    )
+  }
+
+  function renderOptionNode(
+    option: TagOption,
+    fieldId: number,
+    isProtected: boolean,
+    depth: number,
+    grip: ReactNode,
+    dragging: boolean
+  ) {
+    const fieldOptions = fields.find((field) => field.id === fieldId)?.options ?? []
+    const currentParent = parentOf(fieldOptions, option.id) ?? null
+    return (
+      <div style={{ marginLeft: depth * 18 }}>
+        <div
+          className={`flex items-center gap-1 rounded-full bg-surface-muted py-1 pl-1.5 pr-1 text-xs text-text ${
+            dragging ? 'ring-2 ring-accent' : ''
+          }`}
+        >
+          {grip}
           <span>{option.value}</span>
           <input
             type="number"
@@ -74,6 +150,22 @@ export default function FieldManagementPanel({ projectId, fields }: { projectId:
                 className="ml-1 text-text-muted hover:text-accent"
               >
                 <Plus size={12} />
+              </button>
+              <button
+                aria-label={`Move ${option.value} to another level`}
+                aria-expanded={movingOptionId === option.id}
+                title="Make it a subtopic of another tag, or a topic of its own"
+                onClick={() => {
+                  if (movingOptionId === option.id) {
+                    setMovingOptionId(null)
+                    return
+                  }
+                  setMovingOptionId(option.id)
+                  setMoveTarget(currentParent === null ? '' : String(currentParent))
+                }}
+                className={movingOptionId === option.id ? 'text-accent' : 'text-text-muted hover:text-accent'}
+              >
+                <ListTree size={12} />
               </button>
               <button
                 aria-label={`Rename ${option.value}`}
@@ -117,9 +209,58 @@ export default function FieldManagementPanel({ projectId, fields }: { projectId:
               )
             }}
           >
-            <Input value={optionRenameValue} onChange={(e) => setOptionRenameValue(e.target.value)} autoFocus />
-            <Button type="submit" variant="secondary">
+            <Input
+              className="min-w-0"
+              value={optionRenameValue}
+              onChange={(e) => setOptionRenameValue(e.target.value)}
+              autoFocus
+            />
+            <Button type="submit" variant="secondary" className="shrink-0">
               Save
+            </Button>
+          </form>
+        )}
+
+        {movingOptionId === option.id && (
+          <form
+            className="mt-1 flex gap-2"
+            onSubmit={(e) => {
+              e.preventDefault()
+              mutations.moveOption.mutate(
+                {
+                  fieldId,
+                  optionId: option.id,
+                  parentOptionId: moveTarget === '' ? null : Number(moveTarget),
+                },
+                {
+                  onSuccess: () => setMovingOptionId(null),
+                  onError: (error) => alert(extractErrorMessage(error)),
+                }
+              )
+            }}
+          >
+            <Select
+              compact={false}
+              className="min-w-0"
+              aria-label={`Where ${option.value} goes`}
+              value={moveTarget}
+              onChange={(e) => setMoveTarget(e.target.value)}
+              autoFocus
+            >
+              <option value="">Top level, as a topic</option>
+              {moveDestinations(fieldOptions, option.id).map((destination) => (
+                <option key={destination.id} value={destination.id}>
+                  Under {destination.label}
+                </option>
+              ))}
+            </Select>
+            <Button
+              type="submit"
+              variant="secondary"
+              className="shrink-0"
+              disabled={moveTarget === (currentParent === null ? '' : String(currentParent))}
+            >
+              Move
             </Button>
           </form>
         )}
@@ -141,22 +282,27 @@ export default function FieldManagementPanel({ projectId, fields }: { projectId:
             }}
           >
             <Input
+              className="min-w-0"
               placeholder="New subtopic"
               value={newChildValue}
               onChange={(e) => setNewChildValue(e.target.value)}
               autoFocus
             />
-            <Button type="submit" variant="secondary">
+            <Button type="submit" variant="secondary" className="shrink-0">
               Add
             </Button>
           </form>
         )}
 
-        {option.children.length > 0 && (
-          <div className="mt-1.5 flex flex-col gap-1.5">
-            {option.children.map((child) => renderOptionNode(child, fieldId, isProtected, depth + 1))}
-          </div>
-        )}
+        {option.children.length > 0 &&
+          renderOptionLevel(
+            option.children,
+            fieldId,
+            option.id,
+            isProtected,
+            depth + 1,
+            'mt-1.5 flex flex-col gap-1.5'
+          )}
       </div>
     )
   }
@@ -183,11 +329,12 @@ export default function FieldManagementPanel({ projectId, fields }: { projectId:
             }}
           >
             <Input
+              className="min-w-0"
               placeholder="New field (e.g. Domain)"
               value={newFieldName}
               onChange={(e) => setNewFieldName(e.target.value)}
             />
-            <Button type="submit" variant="secondary">
+            <Button type="submit" variant="secondary" className="shrink-0">
               <Plus size={15} /> Add field
             </Button>
           </form>
@@ -195,109 +342,142 @@ export default function FieldManagementPanel({ projectId, fields }: { projectId:
             <p className="text-xs text-danger">{extractErrorMessage(mutations.addField.error)}</p>
           )}
 
-          {fields.map((field) => (
-            <div key={field.id} className="rounded-md border border-border p-3">
-              <div className="flex items-center justify-between">
-                <button
-                  className="flex items-center gap-1.5 text-sm font-medium text-text"
-                  onClick={() => setExpandedFieldId((id) => (id === field.id ? null : field.id))}
-                >
-                  {expandedFieldId === field.id ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-                  {field.name}
-                  {field.is_protected && <span className="text-xs font-normal text-text-muted">(protected)</span>}
-                </button>
-                {!field.is_protected && (
-                  <div className="flex gap-1">
-                    <Button
-                      variant="ghost"
-                      aria-label="Rename field"
-                      onClick={() => {
-                        setRenamingFieldId(field.id)
-                        setRenameValue(field.name)
-                      }}
+          {/* The order here is the order everywhere: the tag panel, the review
+              plan and the export all follow it. */}
+          <Sortable
+            items={fields}
+            label={(field) => field.name}
+            onReorder={(fieldIds) =>
+              mutations.reorderFields.mutate(fieldIds, {
+                onError: (error) => alert(extractErrorMessage(error)),
+              })
+            }
+            className="flex flex-col gap-4"
+          >
+            {(field, grip, dragging) => (
+              <div
+                className={`rounded-md border p-3 ${
+                  dragging ? 'border-accent ring-1 ring-accent' : 'border-border'
+                }`}
+              >
+                <div className="flex items-center justify-between">
+                  <div className="flex min-w-0 items-center gap-1.5">
+                    {grip}
+                    <button
+                      className="flex items-center gap-1.5 text-sm font-medium text-text"
+                      onClick={() => setExpandedFieldId((id) => (id === field.id ? null : field.id))}
                     >
-                      <Pencil size={14} />
+                      {expandedFieldId === field.id ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+                      {field.name}
+                      {field.is_protected && <span className="text-xs font-normal text-text-muted">(protected)</span>}
+                    </button>
+                  </div>
+                  {!field.is_protected && (
+                    <div className="flex gap-1">
+                      <Button
+                        variant="ghost"
+                        aria-label="Rename field"
+                        onClick={() => {
+                          setRenamingFieldId(field.id)
+                          setRenameValue(field.name)
+                        }}
+                      >
+                        <Pencil size={14} />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        aria-label="Delete field"
+                        onClick={() => {
+                          if (confirm(`Delete the field "${field.name}" and all of its tags?`)) {
+                            mutations.deleteField.mutate(field.id)
+                          }
+                        }}
+                      >
+                        <Trash2 size={14} />
+                      </Button>
+                    </div>
+                  )}
+                </div>
+
+                {renamingFieldId === field.id && (
+                  <form
+                    className="mt-2 flex gap-2"
+                    onSubmit={(e) => {
+                      e.preventDefault()
+                      const name = renameValue.trim()
+                      if (!name) return
+                      mutations.renameField.mutate(
+                        { fieldId: field.id, name },
+                        { onSuccess: () => setRenamingFieldId(null) }
+                      )
+                    }}
+                  >
+                    <Input
+                      className="min-w-0"
+                      value={renameValue}
+                      onChange={(e) => setRenameValue(e.target.value)}
+                      autoFocus
+                    />
+                    <Button type="submit" variant="secondary" className="shrink-0">
+                      Save
                     </Button>
-                    <Button
-                      variant="ghost"
-                      aria-label="Delete field"
-                      onClick={() => {
-                        if (confirm(`Delete the field "${field.name}" and all of its tags?`)) {
-                          mutations.deleteField.mutate(field.id)
-                        }
-                      }}
-                    >
-                      <Trash2 size={14} />
-                    </Button>
+                  </form>
+                )}
+
+                {expandedFieldId === field.id && (
+                  <div className="mt-3 flex flex-col gap-2 border-t border-border pt-3">
+                    {/* Built-in fields have no +, rename or delete controls, so
+                        only the weight half of this applies to them -- and that
+                        half does, since their tags can still be re-weighted. */}
+                    <p className="text-xs text-text-muted">
+                      {!field.is_protected && (
+                        <>
+                          Use the + on each tag to add a subtopic (and inside it, a sub-subtopic, and so
+                          on), and the tree beside it to make a tag a subtopic of another, or a topic of
+                          its own.{' '}
+                        </>
+                      )}
+                      The number next to each tag is how much it contributes to the paper score (0 to{' '}
+                      {MAX_TAG_WEIGHT}, in steps of 0.5). Drag a tag by its grip to move it among its
+                      neighbours.
+                    </p>
+                    {renderOptionLevel(
+                      field.options,
+                      field.id,
+                      null,
+                      field.is_protected,
+                      0,
+                      'flex flex-col gap-1.5'
+                    )}
+                    {!field.is_protected && (
+                      <form
+                        className="mt-1 flex gap-2"
+                        onSubmit={(e) => {
+                          e.preventDefault()
+                          const value = newRootOptionValue.trim()
+                          if (!value) return
+                          mutations.addOption.mutate(
+                            { fieldId: field.id, value },
+                            { onSuccess: () => setNewRootOptionValue('') }
+                          )
+                        }}
+                      >
+                        <Input
+                          className="min-w-0"
+                          placeholder="New topic"
+                          value={newRootOptionValue}
+                          onChange={(e) => setNewRootOptionValue(e.target.value)}
+                        />
+                        <Button type="submit" variant="secondary" className="shrink-0">
+                          <Plus size={14} />
+                        </Button>
+                      </form>
+                    )}
                   </div>
                 )}
               </div>
-
-              {renamingFieldId === field.id && (
-                <form
-                  className="mt-2 flex gap-2"
-                  onSubmit={(e) => {
-                    e.preventDefault()
-                    const name = renameValue.trim()
-                    if (!name) return
-                    mutations.renameField.mutate(
-                      { fieldId: field.id, name },
-                      { onSuccess: () => setRenamingFieldId(null) }
-                    )
-                  }}
-                >
-                  <Input value={renameValue} onChange={(e) => setRenameValue(e.target.value)} autoFocus />
-                  <Button type="submit" variant="secondary">
-                    Save
-                  </Button>
-                </form>
-              )}
-
-              {expandedFieldId === field.id && (
-                <div className="mt-3 flex flex-col gap-2 border-t border-border pt-3">
-                  {/* Built-in fields have no +, rename or delete controls, so
-                      only the weight half of this applies to them -- and that
-                      half does, since their tags can still be re-weighted. */}
-                  <p className="text-xs text-text-muted">
-                    {!field.is_protected && (
-                      <>
-                        Use the + on each tag to add a subtopic (and inside it, a sub-subtopic, and so
-                        on).{' '}
-                      </>
-                    )}
-                    The number next to each tag is how much it contributes to the paper score (0 to{' '}
-                    {MAX_TAG_WEIGHT}, in steps of 0.5).
-                  </p>
-                  <div className="flex flex-col gap-1.5">
-                    {field.options.map((option) => renderOptionNode(option, field.id, field.is_protected, 0))}
-                  </div>
-                  {!field.is_protected && (
-                    <form
-                      className="mt-1 flex gap-2"
-                      onSubmit={(e) => {
-                        e.preventDefault()
-                        const value = newRootOptionValue.trim()
-                        if (!value) return
-                        mutations.addOption.mutate(
-                          { fieldId: field.id, value },
-                          { onSuccess: () => setNewRootOptionValue('') }
-                        )
-                      }}
-                    >
-                      <Input
-                        placeholder="New topic"
-                        value={newRootOptionValue}
-                        onChange={(e) => setNewRootOptionValue(e.target.value)}
-                      />
-                      <Button type="submit" variant="secondary">
-                        <Plus size={14} />
-                      </Button>
-                    </form>
-                  )}
-                </div>
-              )}
-            </div>
-          ))}
+            )}
+          </Sortable>
 
           {customFields.length === 0 && (
             <p className="text-xs text-text-muted">

@@ -330,3 +330,243 @@ def test_blank_description_clears_it(client, project):
         f"/api/projects/{project['id']}/fields/{field['id']}", json={"description": "   "}
     )
     assert resp.json()["description"] is None
+
+
+def _names(client, project_id):
+    return [f["name"] for f in client.get(f"/api/projects/{project_id}/fields").json()]
+
+
+def test_reorder_fields_puts_them_in_the_new_order(client, project):
+    pid = project["id"]
+    domain = client.post(f"/api/projects/{pid}/fields", json={"name": "Domain"}).json()
+    fields = client.get(f"/api/projects/{pid}/fields").json()
+    adherence, contribution = fields[0], fields[1]
+
+    # Protected fields move too: position is only where a field is shown.
+    resp = client.put(
+        f"/api/projects/{pid}/fields/order",
+        json={"field_ids": [domain["id"], contribution["id"], adherence["id"]]},
+    )
+    assert resp.status_code == 200
+    assert [f["name"] for f in resp.json()] == ["Domain", "Contribution Type", "Adherence"]
+    assert [f["position"] for f in resp.json()] == [0, 1, 2]
+    assert _names(client, pid) == ["Domain", "Contribution Type", "Adherence"]
+    # The review plan lists the fields in the same order.
+    plan = client.get(f"/api/projects/{pid}/plan").json()
+    assert [f["name"] for f in plan["fields"]] == ["Domain", "Contribution Type", "Adherence"]
+
+    # A field added afterwards goes at the end.
+    client.post(f"/api/projects/{pid}/fields", json={"name": "Dataset"})
+    assert _names(client, pid)[-1] == "Dataset"
+
+
+def test_reorder_fields_rejects_anything_but_every_field_once(client, project):
+    pid = project["id"]
+    client.post(f"/api/projects/{pid}/fields", json={"name": "Domain"})
+    ids = [f["id"] for f in client.get(f"/api/projects/{pid}/fields").json()]
+    other = client.post("/api/projects", json={"name": "Other"}).json()
+    foreign = client.get(f"/api/projects/{other['id']}/fields").json()[0]["id"]
+
+    for bad in (
+        ids[:-1],  # one missing
+        [*ids, foreign],  # one from another review
+        [ids[0], ids[0], ids[1]],  # one twice, one missing
+        [*ids, ids[0]],  # one twice
+    ):
+        resp = client.put(f"/api/projects/{pid}/fields/order", json={"field_ids": bad})
+        assert resp.status_code == 400, bad
+    assert _names(client, pid) == ["Adherence", "Contribution Type", "Domain"]
+
+
+def test_reorder_topics_of_a_field(client, project):
+    pid = project["id"]
+    field = client.post(f"/api/projects/{pid}/fields", json={"name": "Domain"}).json()
+    base = f"/api/projects/{pid}/fields/{field['id']}/options"
+    ids = {v: client.post(base, json={"value": v}).json()["id"] for v in ("ML", "NLP", "N/A")}
+
+    # The issue's example: "Not applicable" first, without having to create it first.
+    resp = client.put(f"{base}/order", json={"option_ids": [ids["N/A"], ids["ML"], ids["NLP"]]})
+    assert resp.status_code == 200
+    assert [o["value"] for o in resp.json()["options"]] == ["N/A", "ML", "NLP"]
+    fields = client.get(f"/api/projects/{pid}/fields").json()
+    listed = next(f for f in fields if f["id"] == field["id"])
+    assert [o["value"] for o in listed["options"]] == ["N/A", "ML", "NLP"]
+
+
+def test_reorder_subtopics_of_one_tag_only(client, project):
+    pid = project["id"]
+    field = client.post(f"/api/projects/{pid}/fields", json={"name": "Domain"}).json()
+    base = f"/api/projects/{pid}/fields/{field['id']}/options"
+    ml = client.post(base, json={"value": "ML"}).json()
+    nlp = client.post(base, json={"value": "NLP"}).json()
+    sub = {
+        v: client.post(base, json={"value": v, "parent_option_id": ml["id"]}).json()["id"]
+        for v in ("Trees", "Nets", "SVMs")
+    }
+
+    resp = client.put(
+        f"{base}/order",
+        json={"parent_option_id": ml["id"], "option_ids": [sub["SVMs"], sub["Trees"], sub["Nets"]]},
+    )
+    assert resp.status_code == 200
+    topics = resp.json()["options"]
+    assert [o["value"] for o in topics] == ["ML", "NLP"]  # the level above is untouched
+    assert [o["value"] for o in topics[0]["children"]] == ["SVMs", "Trees", "Nets"]
+
+    # A topic is not a subtopic of ML, so it cannot be ordered among them...
+    mixed = client.put(
+        f"{base}/order",
+        json={"parent_option_id": ml["id"], "option_ids": [sub["SVMs"], sub["Trees"], nlp["id"]]},
+    )
+    assert mixed.status_code == 400
+    # ...nor can subtopics be ordered among the topics.
+    mixed = client.put(f"{base}/order", json={"option_ids": [ml["id"], nlp["id"], sub["Nets"]]})
+    assert mixed.status_code == 400
+
+
+def test_reorder_options_rejects_a_parent_from_another_field(client, project):
+    pid = project["id"]
+    a = client.post(f"/api/projects/{pid}/fields", json={"name": "A"}).json()
+    b = client.post(f"/api/projects/{pid}/fields", json={"name": "B"}).json()
+    topic_in_a = client.post(
+        f"/api/projects/{pid}/fields/{a['id']}/options", json={"value": "X"}
+    ).json()
+
+    resp = client.put(
+        f"/api/projects/{pid}/fields/{b['id']}/options/order",
+        json={"parent_option_id": topic_in_a["id"], "option_ids": []},
+    )
+    assert resp.status_code == 404
+
+
+def test_protected_field_tags_can_be_reordered(client, project):
+    pid = project["id"]
+    adherence = next(
+        f for f in client.get(f"/api/projects/{pid}/fields").json() if f["name"] == "Adherence"
+    )
+    level = {o["value"]: o["id"] for o in adherence["options"]}
+
+    resp = client.put(
+        f"/api/projects/{pid}/fields/{adherence['id']}/options/order",
+        json={"option_ids": [level["Sufficient"], level["Partial"], level["Insufficient"]]},
+    )
+    assert resp.status_code == 200
+    assert [o["value"] for o in resp.json()["options"]] == ["Sufficient", "Partial", "Insufficient"]
+
+
+def _tree(client, project_id, field_id):
+    """The field's tags as nested (value, children) pairs, in order."""
+
+    def walk(options):
+        return [(o["value"], walk(o["children"])) for o in options]
+
+    fields = client.get(f"/api/projects/{project_id}/fields").json()
+    return walk(next(f for f in fields if f["id"] == field_id)["options"])
+
+
+def _domain_with_topics(client, project_id, *values):
+    field = client.post(f"/api/projects/{project_id}/fields", json={"name": "Domain"}).json()
+    base = f"/api/projects/{project_id}/fields/{field['id']}/options"
+    ids = {v: client.post(base, json={"value": v}).json()["id"] for v in values}
+    return field["id"], base, ids
+
+
+def test_move_topic_under_another_topic_with_its_subtree(client, project):
+    pid = project["id"]
+    fid, base, ids = _domain_with_topics(client, pid, "ML", "Deep Learning", "NLP")
+    cnn = client.post(base, json={"value": "CNNs", "parent_option_id": ids["Deep Learning"]}).json()
+    paper = client.post(f"/api/projects/{pid}/papers", json={"title": "P"}).json()["paper"]
+    client.post(f"/api/projects/{pid}/papers/{paper['id']}/tags/{cnn['id']}")
+
+    resp = client.put(f"{base}/{ids['Deep Learning']}/parent", json={"parent_option_id": ids["ML"]})
+    assert resp.status_code == 200
+    assert _tree(client, pid, fid) == [
+        ("ML", [("Deep Learning", [("CNNs", [])])]),
+        ("NLP", []),
+    ]
+    # The paper keeps its tag, now one level deeper, and still counts the field as filled.
+    detail = client.get(f"/api/projects/{pid}/papers/{paper['id']}").json()
+    assert detail["tags"][str(fid)] == [cnn["id"]]
+    listed = client.get(f"/api/projects/{pid}/papers").json()[0]
+    assert listed["filled_field_count"] == 1
+    # Paths elsewhere follow the new place.
+    dashboard = client.get(f"/api/projects/{pid}/dashboard").json()
+    entry = next(e for e in dashboard["tag_distribution"] if e["option_id"] == cnn["id"])
+    assert entry["option_path"] == "ML > Deep Learning > CNNs"
+
+
+def test_move_subtopic_to_the_top_level_goes_last(client, project):
+    pid = project["id"]
+    fid, base, ids = _domain_with_topics(client, pid, "ML", "NLP")
+    sub = client.post(base, json={"value": "Transformers", "parent_option_id": ids["ML"]}).json()
+
+    resp = client.put(f"{base}/{sub['id']}/parent", json={"parent_option_id": None})
+    assert resp.status_code == 200
+    assert _tree(client, pid, fid) == [("ML", []), ("NLP", []), ("Transformers", [])]
+    # And back under NLP this time, last among NLP's subtopics.
+    client.post(base, json={"value": "Parsing", "parent_option_id": ids["NLP"]})
+    client.put(f"{base}/{sub['id']}/parent", json={"parent_option_id": ids["NLP"]})
+    assert _tree(client, pid, fid) == [("ML", []), ("NLP", [("Parsing", []), ("Transformers", [])])]
+
+
+def test_moving_to_where_it_already_is_changes_nothing(client, project):
+    pid = project["id"]
+    fid, base, ids = _domain_with_topics(client, pid, "ML", "NLP")
+    before = _tree(client, pid, fid)
+    resp = client.put(f"{base}/{ids['ML']}/parent", json={"parent_option_id": None})
+    assert resp.status_code == 200
+    assert _tree(client, pid, fid) == before
+
+
+def test_cannot_move_a_tag_under_itself_or_its_own_subtopics(client, project):
+    pid = project["id"]
+    fid, base, ids = _domain_with_topics(client, pid, "ML")
+    sub = client.post(base, json={"value": "DL", "parent_option_id": ids["ML"]}).json()
+    subsub = client.post(base, json={"value": "CNNs", "parent_option_id": sub["id"]}).json()
+    before = _tree(client, pid, fid)
+
+    for target in (ids["ML"], sub["id"], subsub["id"]):
+        resp = client.put(f"{base}/{ids['ML']}/parent", json={"parent_option_id": target})
+        assert resp.status_code == 400, target
+    assert _tree(client, pid, fid) == before
+
+
+def test_cannot_move_a_tag_next_to_one_with_the_same_name(client, project):
+    pid = project["id"]
+    fid, base, ids = _domain_with_topics(client, pid, "ML", "Other")
+    twin = client.post(base, json={"value": "Other", "parent_option_id": ids["ML"]}).json()
+
+    resp = client.put(f"{base}/{twin['id']}/parent", json={"parent_option_id": None})
+    assert resp.status_code == 400
+    assert _tree(client, pid, fid) == [("ML", [("Other", [])]), ("Other", [])]
+
+
+def test_cannot_move_under_a_tag_of_another_field(client, project):
+    pid = project["id"]
+    _, base, ids = _domain_with_topics(client, pid, "ML")
+    other = client.post(f"/api/projects/{pid}/fields", json={"name": "Venue"}).json()
+    elsewhere = client.post(
+        f"/api/projects/{pid}/fields/{other['id']}/options", json={"value": "Journal"}
+    ).json()
+
+    resp = client.put(f"{base}/{ids['ML']}/parent", json={"parent_option_id": elsewhere["id"]})
+    assert resp.status_code == 404
+
+
+def test_tags_in_protected_fields_cannot_change_level(client, project):
+    pid = project["id"]
+    adherence = next(
+        f for f in client.get(f"/api/projects/{pid}/fields").json() if f["name"] == "Adherence"
+    )
+    level = {o["value"]: o["id"] for o in adherence["options"]}
+
+    resp = client.put(
+        f"/api/projects/{pid}/fields/{adherence['id']}/options/{level['Partial']}/parent",
+        json={"parent_option_id": level["Sufficient"]},
+    )
+    assert resp.status_code == 400
+    assert [o["value"] for o in client.get(f"/api/projects/{pid}/fields").json()[0]["options"]] == [
+        "Insufficient",
+        "Partial",
+        "Sufficient",
+    ]

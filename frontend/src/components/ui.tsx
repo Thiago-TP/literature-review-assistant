@@ -1,4 +1,12 @@
-import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, TextareaHTMLAttributes } from 'react'
+import { useEffect, useLayoutEffect, useRef } from 'react'
+import { ChevronsDownUp, ChevronsUpDown } from 'lucide-react'
+import type {
+  ButtonHTMLAttributes,
+  InputHTMLAttributes,
+  ReactNode,
+  SelectHTMLAttributes,
+  TextareaHTMLAttributes,
+} from 'react'
 
 const baseButton =
   'inline-flex items-center justify-center gap-1.5 rounded-md text-sm font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed'
@@ -7,6 +15,12 @@ const variants = {
   primary:
     'tracked-label bg-accent text-accent-fg hover:bg-[var(--color-accent-hover)] px-4 py-2.5 text-xs font-semibold',
   secondary: 'bg-surface text-text border border-border hover:bg-surface-muted px-3.5 py-2',
+  // A secondary button that is switched on: the primary colours, but the
+  // secondary's border, padding and type, so toggling one changes its colour
+  // and nothing else. Swapping to primary instead grew it a few pixels each
+  // way and nudged everything laid out after it.
+  toggled:
+    'bg-accent text-accent-fg border border-accent hover:bg-[var(--color-accent-hover)] hover:border-[var(--color-accent-hover)] px-3.5 py-2',
   ghost: 'text-text-muted hover:text-text hover:bg-surface-muted px-2.5 py-1.5',
   danger: 'tracked-label bg-danger text-danger-fg hover:opacity-90 px-4 py-2.5 text-xs font-semibold',
 }
@@ -29,22 +43,147 @@ export function Button({
  * numeric width utilities, so a `w-*` passed through `className` loses to it no
  * matter which order the classes appear in. Set the width on a wrapper element
  * instead — `className` is still the right place for everything else.
+ *
+ * `compact` is the small size of the compact `Select`, for controls that sit
+ * together in a card's header area rather than in a form of their own.
  */
-export function Input(props: InputHTMLAttributes<HTMLInputElement>) {
+export function Input({
+  compact = false,
+  className = '',
+  ...props
+}: InputHTMLAttributes<HTMLInputElement> & { compact?: boolean }) {
+  const size = compact ? 'px-2 py-1 text-xs' : 'px-3 py-2 text-sm'
   return (
     <input
       {...props}
-      className={`w-full rounded-md border border-border bg-surface px-3 py-2 text-sm text-text placeholder:text-text-muted outline-none focus:border-accent ${props.className ?? ''}`}
+      className={`w-full rounded-md border border-border bg-surface ${size} text-text placeholder:text-text-muted outline-none focus:border-accent ${className}`}
     />
   )
 }
 
-export function Textarea(props: TextareaHTMLAttributes<HTMLTextAreaElement>) {
+/**
+ * A native dropdown dressed like `Input`. Native rather than custom so
+ * keyboard use and screen readers come for free. `compact` is the small size
+ * that sits in a card header beside other controls; the full size matches an
+ * `Input` and fills its row, for use in a form beside one.
+ */
+export function Select({
+  compact = true,
+  className = '',
+  ...props
+}: SelectHTMLAttributes<HTMLSelectElement> & { compact?: boolean }) {
+  const size = compact ? 'px-2 py-1 text-xs' : 'w-full px-3 py-2 text-sm'
+  return (
+    <select
+      {...props}
+      className={`rounded-md border border-border bg-surface ${size} text-text outline-none focus:border-accent ${className}`}
+    />
+  )
+}
+
+/**
+ * Sizes a textarea to its text: never shorter than its `rows`, never with a
+ * scrollbar of its own. Collapsing to `auto` first is what lets it shrink
+ * again after text is deleted; the page's scroll position is put back because
+ * that brief collapse can shorten the page and pull the view up with it.
+ */
+function fitToContent(el: HTMLTextAreaElement) {
+  const { scrollX, scrollY } = window
+  el.style.height = 'auto'
+  // scrollHeight leaves out the borders, which border-box sizing counts.
+  const borders = el.offsetHeight - el.clientHeight
+  el.style.height = `${el.scrollHeight + borders}px`
+  window.scrollTo(scrollX, scrollY)
+}
+
+export function Textarea({
+  autoGrow = false,
+  ...props
+}: TextareaHTMLAttributes<HTMLTextAreaElement> & {
+  /**
+   * Grow and shrink with the text instead of scrolling inside a fixed height.
+   * Follows `value`, so it is for controlled textareas.
+   */
+  autoGrow?: boolean
+}) {
+  const ref = useRef<HTMLTextAreaElement>(null)
+
+  // Before paint, so a keystroke that adds a line never shows a scrollbar
+  // for a frame first.
+  useLayoutEffect(() => {
+    if (autoGrow && ref.current) fitToContent(ref.current)
+  }, [autoGrow, props.value])
+
+  // The same text needs more lines in a narrower box, so refit when the
+  // width changes, and once the web fonts are in, since they set the line
+  // height the first fit measured. Height changes are ignored: the fit itself
+  // causes them. The refit waits a frame because resizing an element from
+  // inside its own ResizeObserver callback trips the browser's loop warning.
+  useEffect(() => {
+    const el = ref.current
+    if (!autoGrow || !el) return
+    let width = el.offsetWidth
+    let frame = 0
+    const observer = new ResizeObserver(() => {
+      if (el.offsetWidth === width) return
+      width = el.offsetWidth
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(() => fitToContent(el))
+    })
+    observer.observe(el)
+    let live = true
+    document.fonts?.ready.then(() => live && fitToContent(el))
+    return () => {
+      live = false
+      observer.disconnect()
+      cancelAnimationFrame(frame)
+    }
+  }, [autoGrow])
+
   return (
     <textarea
       {...props}
-      className={`w-full rounded-md border border-border bg-surface px-3 py-2 text-sm text-text placeholder:text-text-muted outline-none focus:border-accent ${props.className ?? ''}`}
+      ref={ref}
+      className={`w-full rounded-md border border-border bg-surface px-3 py-2 text-sm text-text placeholder:text-text-muted outline-none focus:border-accent ${autoGrow ? 'resize-none overflow-hidden' : ''} ${props.className ?? ''}`}
     />
+  )
+}
+
+/**
+ * "Expand all" and "Collapse all" for a list of things that fold, given the
+ * ids of everything that can fold and of what is folded now. Each button is
+ * disabled when there is nothing for it to do. `folded` may name things no
+ * longer on the page (a deleted field, say); only `ids` are counted.
+ */
+export function FoldAllButtons<Id extends string | number>({
+  ids,
+  folded,
+  onChange,
+}: {
+  ids: readonly Id[]
+  folded: readonly Id[]
+  onChange: (folded: Id[]) => void
+}) {
+  const isFolded = (id: Id) => folded.includes(id)
+  return (
+    <span className="flex items-center gap-1">
+      <Button
+        variant="ghost"
+        className="!px-2 !py-1 text-xs"
+        disabled={!ids.some(isFolded)}
+        onClick={() => onChange([])}
+      >
+        <ChevronsUpDown size={14} /> Expand all
+      </Button>
+      <Button
+        variant="ghost"
+        className="!px-2 !py-1 text-xs"
+        disabled={ids.every(isFolded)}
+        onClick={() => onChange([...ids])}
+      >
+        <ChevronsDownUp size={14} /> Collapse all
+      </Button>
+    </span>
   )
 }
 

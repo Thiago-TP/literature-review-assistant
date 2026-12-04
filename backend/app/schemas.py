@@ -87,6 +87,28 @@ class TagOptionUpdate(BaseModel):
     description: str | None = None
 
 
+class FieldOrder(BaseModel):
+    """Every field of the review, in the order they should be shown."""
+
+    field_ids: list[int]
+
+
+class OptionMove(BaseModel):
+    """Where a tag goes: under another tag of the same field, or to the top
+    level as a topic of its own when `parent_option_id` is None."""
+
+    parent_option_id: int | None = None
+
+
+class OptionOrder(BaseModel):
+    """Every tag at one level of a field, in the order they should be shown:
+    the field's topics when `parent_option_id` is None, otherwise the
+    subtopics of that tag. Reordering never moves a tag to another level."""
+
+    parent_option_id: int | None = None
+    option_ids: list[int]
+
+
 # ---- Review plan ---------------------------------------------------------
 
 
@@ -125,12 +147,24 @@ class PaperListItem(BaseModel):
     doi: str | None
     authors: str | None
     year: int | None
+    # The journal or venue, for filtering the list by it.
+    source_title: str | None
     order_index: int
     filled_field_count: int
     total_field_count: int
     notes: str
     rating: float | None
     score: float
+    # Tagged Adherence > Insufficient (or a subtopic of it): out of the review
+    # in all but name, so its progress tile says so instead of nagging for tags.
+    insufficient_adherence: bool
+    # Every tag the paper carries, at any depth, for filtering the list by tag
+    # without fetching each paper.
+    tag_option_ids: list[int]
+    # Where it came from, for splitting progress by spreadsheet: the import
+    # it came in with, if it was imported since files were recorded.
+    source: PaperSource
+    import_batch_id: int | None
 
 
 class HighlightRead(BaseModel):
@@ -213,6 +247,14 @@ class ImportPreviewRow(BaseModel):
     duplicate_reason: Literal["doi", "title"] | None
     matched_paper_id: int | None
     matched_title: str | None
+    # The paper already in the review that a duplicate matches, so the two can
+    # be compared before choosing -- a preprint and its journal version share
+    # a title and little else. Left empty for a row that repeats an earlier
+    # row of the same file (matched_paper_id -1), and for anything not a
+    # duplicate.
+    matched_doi: str | None = None
+    matched_authors: str | None = None
+    matched_year: int | None = None
     default_action: Literal["add", "skip"]
 
 
@@ -220,11 +262,17 @@ class ImportPreviewResponse(BaseModel):
     rows: list[ImportPreviewRow]
     new_count: int
     duplicate_count: int
+    # The uploaded file's name, to hand back with the commit: the preview
+    # holds no state between the two requests.
+    file_name: str | None = None
 
 
 class ImportCommitRequest(BaseModel):
     rows: list[ImportPreviewRow]
     actions: dict[int, Literal["add", "skip"]]  # row_index -> action
+    # Recorded as the import the added papers came in with. Without one,
+    # they are imported as before, with no file to group them by.
+    file_name: str | None = None
 
 
 class ImportCommitResponse(BaseModel):
@@ -279,6 +327,9 @@ class TagDistributionEntry(BaseModel):
 
 class DashboardStats(BaseModel):
     total_papers: int
+    # Papers not tagged Insufficient for Adherence: the ones still in the
+    # review, and so what `fully_tagged_count` is a share of.
+    in_review_count: int
     fully_tagged_count: int
     rated_count: int
     with_notes_count: int
@@ -291,3 +342,24 @@ class DashboardStats(BaseModel):
     max_score: float
     tag_distribution: list[TagDistributionEntry]
     top_papers: list[PaperListItem]
+
+
+class PaperGroupRead(BaseModel):
+    """A review's papers from one spreadsheet, or from no recorded one."""
+
+    # "file:<id>" for a spreadsheet; "earlier" for papers imported before
+    # files were recorded; "single" for papers added one by one.
+    key: str
+    label: str
+    kind: Literal["earlier", "file", "single"]
+    imported_at: datetime | None
+    paper_ids: list[int]
+
+
+class DashboardGroupRead(BaseModel):
+    """The dashboard's summary of one group of papers."""
+
+    key: str
+    label: str
+    kind: Literal["earlier", "file", "single"]
+    stats: DashboardStats

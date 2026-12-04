@@ -59,6 +59,28 @@ class Project(SQLModel, table=True):
         back_populates="project",
         sa_relationship_kwargs={"cascade": "all, delete-orphan"},
     )
+    import_batches: list["ImportBatch"] = Relationship(
+        back_populates="project",
+        sa_relationship_kwargs={"cascade": "all, delete-orphan"},
+    )
+
+
+class ImportBatch(SQLModel, table=True):
+    """One spreadsheet brought into a review, so the papers can be told apart
+    by the file they came in with -- a review assembled from exports already
+    split by theme can then follow its progress theme by theme.
+
+    A row of its own rather than the file name on every paper, so that two
+    imports of files with the same name stay two, and so it has somewhere to
+    keep when it happened.
+    """
+
+    id: int | None = Field(default=None, primary_key=True)
+    project_id: int = Field(foreign_key="project.id", ondelete="CASCADE", index=True)
+    file_name: str
+    imported_at: datetime = Field(default_factory=_utcnow)
+
+    project: Project = Relationship(back_populates="import_batches")
 
 
 class Paper(SQLModel, table=True):
@@ -93,6 +115,11 @@ class Paper(SQLModel, table=True):
     highlights: list | None = Field(default=None, sa_column=Column("highlights", JSON))
     order_index: int = Field(default=0)
     created_at: datetime = Field(default_factory=_utcnow)
+    # The spreadsheet the paper was imported from. None for a paper added by
+    # hand, and for one imported before files were recorded.
+    import_batch_id: int | None = Field(
+        default=None, foreign_key="importbatch.id", ondelete="SET NULL", index=True
+    )
 
     project: Project = Relationship(
         back_populates="papers",

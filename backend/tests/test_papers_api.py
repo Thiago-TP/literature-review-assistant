@@ -330,6 +330,87 @@ def test_paper_list_item_includes_notes(client, project):
     assert list_item["notes"] == "Very relevant paper"
 
 
+def test_paper_list_item_carries_journal_and_tags_for_filtering(client, project):
+    base = f"/api/projects/{project['id']}"
+    fields = client.get(f"{base}/fields").json()
+    adherence = next(f for f in fields if f["name"] == "Adherence")
+    sufficient = next(o["id"] for o in adherence["options"] if o["value"] == "Sufficient")
+    field = client.post(f"{base}/fields", json={"name": "Domain"}).json()
+    topic = client.post(f"{base}/fields/{field['id']}/options", json={"value": "ML"}).json()
+    subtopic = client.post(
+        f"{base}/fields/{field['id']}/options",
+        json={"value": "DL", "parent_option_id": topic["id"]},
+    ).json()
+    paper = client.post(
+        f"{base}/papers", json={"title": "P", "source_title": "Journal of Screening"}
+    ).json()["paper"]
+    for option_id in (subtopic["id"], sufficient):
+        client.post(f"{base}/papers/{paper['id']}/tags/{option_id}")
+
+    item = client.get(f"{base}/papers").json()[0]
+    assert item["source_title"] == "Journal of Screening"
+    assert item["tag_option_ids"] == sorted([subtopic["id"], sufficient])
+
+
+def test_paper_list_item_flags_insufficient_adherence(client, project):
+    base = f"/api/projects/{project['id']}"
+    fields = client.get(f"{base}/fields").json()
+    adherence = next(f for f in fields if f["name"] == "Adherence")
+    contribution = next(f for f in fields if f["name"] == "Contribution Type")
+    level = {o["value"]: o["id"] for o in adherence["options"]}
+    # A subtopic beneath Insufficient still means insufficient.
+    off_topic = client.post(
+        f"{base}/fields/{adherence['id']}/options",
+        json={"value": "Off topic", "parent_option_id": level["Insufficient"]},
+    ).json()
+
+    def new_paper(title, *option_ids):
+        paper = client.post(f"{base}/papers", json={"title": title}).json()["paper"]
+        for option_id in option_ids:
+            client.post(f"{base}/papers/{paper['id']}/tags/{option_id}")
+        return paper["id"]
+
+    expected = {
+        new_paper("Untagged"): False,
+        new_paper("Insufficient", level["Insufficient"]): True,
+        new_paper("Subtopic only", off_topic["id"]): True,
+        new_paper("Partial", level["Partial"]): False,
+        new_paper("Sufficient", level["Sufficient"]): False,
+        # Other fields have no bearing on it.
+        new_paper("Other field only", contribution["options"][0]["id"]): False,
+    }
+
+    flags = {p["id"]: p["insufficient_adherence"] for p in client.get(f"{base}/papers").json()}
+    assert flags == expected
+
+
+def test_unassigning_insufficient_clears_the_flag(client, project):
+    base = f"/api/projects/{project['id']}"
+    fields = client.get(f"{base}/fields").json()
+    adherence = next(f for f in fields if f["name"] == "Adherence")
+    insufficient = next(o for o in adherence["options"] if o["value"] == "Insufficient")
+    paper = client.post(f"{base}/papers", json={"title": "P"}).json()["paper"]
+
+    client.post(f"{base}/papers/{paper['id']}/tags/{insufficient['id']}")
+    assert client.get(f"{base}/papers").json()[0]["insufficient_adherence"] is True
+    client.delete(f"{base}/papers/{paper['id']}/tags/{insufficient['id']}")
+    assert client.get(f"{base}/papers").json()[0]["insufficient_adherence"] is False
+
+
+def test_a_custom_field_named_like_a_level_does_not_flag(client, project):
+    """Only the protected Adherence field counts: a tag called "Insufficient"
+    in a field of the reviewer's own is just a tag."""
+    base = f"/api/projects/{project['id']}"
+    field = client.post(f"{base}/fields", json={"name": "Evidence"}).json()
+    option = client.post(
+        f"{base}/fields/{field['id']}/options", json={"value": "Insufficient"}
+    ).json()
+    paper = client.post(f"{base}/papers", json={"title": "P"}).json()["paper"]
+    client.post(f"{base}/papers/{paper['id']}/tags/{option['id']}")
+
+    assert client.get(f"{base}/papers").json()[0]["insufficient_adherence"] is False
+
+
 def _paper_with_text(client, project):
     return client.post(
         f"/api/projects/{project['id']}/papers",

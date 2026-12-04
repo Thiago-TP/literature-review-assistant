@@ -9,6 +9,8 @@ from __future__ import annotations
 from collections.abc import Iterable
 from dataclasses import dataclass
 
+from app.constants import ADHERENCE_FIELD
+
 # The prose sections of a review plan, in the order the page shows them. The
 # names match the `plan_*` columns on Project; keep the two in step.
 PLAN_SECTIONS: tuple[str, ...] = (
@@ -22,7 +24,7 @@ PLAN_SECTIONS: tuple[str, ...] = (
 # The field whose tags are the in-or-out judgement of a review. Its three tags
 # are the only individual tags that count towards completeness, because the
 # reader is asked, by name, to say what each level means.
-ADHERENCE_FIELD_NAME = "Adherence"
+ADHERENCE_FIELD_NAME = ADHERENCE_FIELD
 
 
 @dataclass(frozen=True)

@@ -27,6 +27,13 @@
   --color-progress-3: #3b74c8;
   --color-progress-4: #27569e;
   --color-progress-5: #173c73;
+  /*
+   * A field in the tag panel that the paper has a tag in. One without stays
+   * on the card's own colour, so the tint is what marks a field done. Dark is
+   * lifted further off the card than light is -- dark tones read flatter, and
+   * a closer one all but vanished against the card.
+   */
+  --color-field-tagged: #e2e8ec;
 }
 
 /*
@@ -58,6 +65,7 @@
     --color-progress-3: #4b95e4;
     --color-progress-4: #75b0ee;
     --color-progress-5: #a0c9f6;
+    --color-field-tagged: #25344d;
   }
 }
 
@@ -83,6 +91,7 @@
   --color-progress-3: #4b95e4;
   --color-progress-4: #75b0ee;
   --color-progress-5: #a0c9f6;
+  --color-field-tagged: #25344d;
 }
 
 @theme inline {
@@ -99,6 +108,7 @@
   --color-danger-fg: var(--color-danger-fg);
   --color-success: var(--color-success);
   --color-success-fg: var(--color-success-fg);
+  --color-field-tagged: var(--color-field-tagged);
 }
 
 * {

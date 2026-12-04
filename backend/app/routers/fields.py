@@ -6,6 +6,9 @@ from sqlmodel import select
 from app.deps import SessionDep, get_field_or_404, get_option_or_404, get_project_or_404
 from app.models import TagAssignment, TagField, TagOption
 from app.schemas import (
+    FieldOrder,
+    OptionMove,
+    OptionOrder,
     TagFieldCreate,
     TagFieldRead,
     TagFieldUpdate,
@@ -60,6 +63,26 @@ def create_field(project_id: int, payload: TagFieldCreate, session: SessionDep) 
     session.commit()
     session.refresh(field)
     return _field_to_read(field)
+
+
+@router.put("/order", response_model=list[TagFieldRead])
+def reorder_fields(project_id: int, payload: FieldOrder, session: SessionDep) -> list[TagFieldRead]:
+    """Put the review's fields in a new order. Protected fields included:
+    their position is only where they are shown, not part of what makes
+    them protected."""
+    get_project_or_404(project_id, session)
+    fields = session.exec(select(TagField).where(TagField.project_id == project_id)).all()
+    by_id = {field.id: field for field in fields}
+    if not tag_repo.is_complete_order(payload.field_ids, by_id):
+        raise HTTPException(
+            status_code=400,
+            detail="The new order has to list every field of the review exactly once",
+        )
+    for position, field_id in enumerate(payload.field_ids):
+        by_id[field_id].position = position
+        session.add(by_id[field_id])
+    session.commit()
+    return list_fields(project_id, session)
 
 
 @router.patch("/{field_id}", response_model=TagFieldRead)
@@ -151,6 +174,73 @@ def create_option(
         weight=option.weight,
         children=[],
     )
+
+
+@router.put("/{field_id}/options/order", response_model=TagFieldRead)
+def reorder_options(
+    project_id: int, field_id: int, payload: OptionOrder, session: SessionDep
+) -> TagFieldRead:
+    """Put one level of a field's tags in a new order: its topics, or the
+    subtopics of one tag. Allowed in protected fields too, for the same
+    reason as fields."""
+    field = get_field_or_404(project_id, field_id, session)
+    parent_id = payload.parent_option_id
+    if parent_id is not None:
+        get_option_or_404(field_id, parent_id, session)  # 404s if missing or in another field
+    siblings = {option.id: option for option in field.options if option.parent_id == parent_id}
+    if not tag_repo.is_complete_order(payload.option_ids, siblings):
+        raise HTTPException(
+            status_code=400,
+            detail="The new order has to list every tag at that level exactly once",
+        )
+    for position, option_id in enumerate(payload.option_ids):
+        siblings[option_id].position = position
+        session.add(siblings[option_id])
+    session.commit()
+    session.refresh(field)
+    return _field_to_read(field)
+
+
+@router.put("/{field_id}/options/{option_id}/parent", response_model=TagFieldRead)
+def move_option(
+    project_id: int, field_id: int, option_id: int, payload: OptionMove, session: SessionDep
+) -> TagFieldRead:
+    """Turn a topic into a subtopic of another tag, a subtopic into a topic,
+    or move a subtopic under a different tag -- always within the field.
+
+    Its own subtopics go with it, and papers tagged with it keep the tag: it
+    is the same tag, in a new place. It goes last at its new level, to be put
+    in order from there. Blocked in protected fields, as renaming and deleting
+    are: their tags are fixed, and the insufficient-adherence check looks for
+    Insufficient at Adherence's top level.
+    """
+    field = get_field_or_404(project_id, field_id, session)
+    if field.is_protected:
+        raise HTTPException(
+            status_code=400, detail="Tags in protected fields cannot be moved to another level"
+        )
+    option = get_option_or_404(field_id, option_id, session)
+    parent_id = payload.parent_option_id
+    if parent_id is not None:
+        get_option_or_404(field_id, parent_id, session)  # 404s if missing or in another field
+        if parent_id in _collect_with_descendants(option):
+            raise HTTPException(
+                status_code=400, detail="A tag cannot go under itself or one of its own subtopics"
+            )
+    if parent_id == option.parent_id:
+        return _field_to_read(field)
+
+    siblings = [o for o in field.options if o.parent_id == parent_id]
+    if any(o.value == option.value for o in siblings):
+        raise HTTPException(
+            status_code=400, detail=f"Tag '{option.value}' already exists at that level"
+        )
+    option.parent_id = parent_id
+    option.position = max((o.position for o in siblings), default=-1) + 1
+    session.add(option)
+    session.commit()
+    session.refresh(field)
+    return _field_to_read(field)
 
 
 @router.patch("/{field_id}/options/{option_id}", response_model=TagOptionRead)

@@ -49,12 +49,21 @@ export interface PaperListItem {
   doi: string | null
   authors: string | null
   year: number | null
+  /** The journal or venue. */
+  source_title: string | null
   order_index: number
   filled_field_count: number
   total_field_count: number
   notes: string
   rating: number | null
   score: number
+  /** Tagged Adherence > Insufficient, or a subtopic of it. */
+  insufficient_adherence: boolean
+  /** Every tag the paper carries, at any depth. */
+  tag_option_ids: number[]
+  source: PaperSource
+  /** The spreadsheet import it came in with; null if added by hand or imported before files were recorded. */
+  import_batch_id: number | null
 }
 
 export type PaperSource = 'xlsx_import' | 'crossref_doi' | 'crossref_title' | 'manual'
@@ -111,6 +120,10 @@ export interface ImportPreviewRow {
   duplicate_reason: 'doi' | 'title' | null
   matched_paper_id: number | null
   matched_title: string | null
+  /** The paper already in the review that a duplicate matches; empty for a repeat within the file. */
+  matched_doi: string | null
+  matched_authors: string | null
+  matched_year: number | null
   default_action: 'add' | 'skip'
 }
 
@@ -118,6 +131,8 @@ export interface ImportPreviewResponse {
   rows: ImportPreviewRow[]
   new_count: number
   duplicate_count: number
+  /** The uploaded file's name, handed back with the commit. */
+  file_name: string | null
 }
 
 export interface ImportCommitResponse {
@@ -154,6 +169,8 @@ export interface TagDistributionEntry {
 
 export interface DashboardStats {
   total_papers: number
+  /** Papers not tagged Insufficient for Adherence; what fully_tagged_count is out of. */
+  in_review_count: number
   fully_tagged_count: number
   rated_count: number
   with_notes_count: number
@@ -163,4 +180,24 @@ export interface DashboardStats {
   max_score: number
   tag_distribution: TagDistributionEntry[]
   top_papers: PaperListItem[]
+}
+
+/**
+ * Papers grouped by where they came from: one group per spreadsheet
+ * ("file:<id>"), plus "earlier" for imports from before files were recorded
+ * and "single" for papers added one by one. In the order they are shown.
+ */
+export interface PaperGroup {
+  key: string
+  label: string
+  kind: 'earlier' | 'file' | 'single'
+  imported_at: string | null
+  paper_ids: number[]
+}
+
+export interface DashboardGroup {
+  key: string
+  label: string
+  kind: 'earlier' | 'file' | 'single'
+  stats: DashboardStats
 }

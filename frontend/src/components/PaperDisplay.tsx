@@ -25,9 +25,14 @@ export default function PaperDisplay({
 
   return (
     <div>
-      <div className="mb-3 flex flex-wrap items-center gap-2">
+      {/* One line, whatever is in it: turning the highlighter on must not move
+          the text it is about to be used on. So the hint is cut short rather
+          than wrapped when the column is narrow, and the buttons keep their
+          size (see the `toggled` variant). */}
+      <div className="mb-3 flex items-center gap-2">
         <Button
-          variant={marking ? 'primary' : 'secondary'}
+          className="shrink-0"
+          variant={marking ? 'toggled' : 'secondary'}
           aria-pressed={marking}
           onClick={() => setMarking((value) => !value)}
           title={
@@ -40,15 +45,25 @@ export default function PaperDisplay({
         </Button>
         {paper.highlights.length > 0 && (
           <Button
+            className="shrink-0"
             variant="ghost"
-            onClick={onClearHighlights}
+            onClick={() => {
+              const count = paper.highlights.length
+              const marks = count === 1 ? 'the highlight' : `all ${count} highlights`
+              if (confirm(`Remove ${marks} on this paper? This cannot be undone.`)) {
+                onClearHighlights()
+              }
+            }}
             title="Remove every highlight on this paper"
           >
             <Eraser size={15} /> Clear all
           </Button>
         )}
         {marking && (
-          <span className="text-xs text-text-muted">
+          <span
+            className="min-w-0 truncate text-xs text-text-muted"
+            title="Select text to mark it; click a mark to remove it."
+          >
             Select text to mark it; click a mark to remove it.
           </span>
         )}

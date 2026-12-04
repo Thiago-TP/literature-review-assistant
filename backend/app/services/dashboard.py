@@ -5,9 +5,16 @@ from __future__ import annotations
 from sqlmodel import Session, select
 
 from app.constants import MAX_RATING
-from app.models import Project, TagField, TagOption
-from app.schemas import DashboardStats, TagDistributionEntry
-from app.services.paper_repo import option_id_to_field_id, paper_score, paper_to_list_item
+from app.models import Paper, Project, TagField, TagOption
+from app.schemas import DashboardGroupRead, DashboardStats, TagDistributionEntry
+from app.services.paper_groups import group_papers
+from app.services.paper_repo import (
+    insufficient_adherence_option_ids,
+    is_insufficiently_adherent,
+    option_id_to_field_id,
+    paper_score,
+    paper_to_list_item,
+)
 
 
 def _option_path(option: TagOption) -> str:
@@ -19,21 +26,34 @@ def _option_path(option: TagOption) -> str:
     return " > ".join(reversed(parts))
 
 
-def compute_dashboard_stats(session: Session, project_id: int) -> DashboardStats:
+def compute_dashboard_stats(
+    session: Session, project_id: int, papers: list[Paper] | None = None
+) -> DashboardStats:
+    """The dashboard's summary of the review, or of `papers` -- some of its
+    papers, one spreadsheet's say -- when given. The best score, which the
+    average score is read against, is always the whole review's, so that
+    groups summarised one by one are on one scale."""
     project = session.get(Project, project_id)
-    papers = project.papers
+    if papers is None:
+        papers = project.papers
+    review_scores = [paper_score(p) for p in project.papers]
 
     total_field_count = len(
         session.exec(select(TagField.id).where(TagField.project_id == project_id)).all()
     )
     option_to_field = option_id_to_field_id(session, project_id)
+    insufficient = insufficient_adherence_option_ids(session, project_id)
 
     scores = [paper_score(p) for p in papers]
     ratings = [p.rating for p in papers if p.rating is not None]
     with_notes_count = sum(1 for p in papers if p.notes and p.notes.strip())
+    # Tagging progress is measured over the papers still in the review: one
+    # tagged Insufficient has no further tags to collect, so counting it
+    # either way would skew the share -- or make 100% unreachable.
+    in_review = [p for p in papers if not is_insufficiently_adherent(p, insufficient)]
     fully_tagged_count = sum(
         1
-        for p in papers
+        for p in in_review
         if total_field_count > 0
         and len(
             {
@@ -78,17 +98,38 @@ def compute_dashboard_stats(session: Session, project_id: int) -> DashboardStats
     )
 
     ranked_papers = sorted(papers, key=paper_score, reverse=True)[:10]
-    top_papers = [paper_to_list_item(p, option_to_field, total_field_count) for p in ranked_papers]
+    top_papers = [
+        paper_to_list_item(p, option_to_field, total_field_count, insufficient)
+        for p in ranked_papers
+    ]
 
     return DashboardStats(
         total_papers=len(papers),
+        in_review_count=len(in_review),
         fully_tagged_count=fully_tagged_count,
         rated_count=len(ratings),
         with_notes_count=with_notes_count,
         average_rating=(sum(ratings) / len(ratings)) if ratings else None,
         average_score=(sum(scores) / len(scores)) if scores else 0.0,
         max_rating=MAX_RATING,
-        max_score=max(scores) if scores else 0.0,
+        max_score=max(review_scores) if review_scores else 0.0,
         tag_distribution=tag_distribution,
         top_papers=top_papers,
     )
+
+
+def compute_group_stats(session: Session, project_id: int) -> list[DashboardGroupRead]:
+    """The dashboard's summary for each group of papers: each spreadsheet,
+    then papers imported before files were recorded and those added one by
+    one, in the order the groups are shown."""
+    project = session.get(Project, project_id)
+    papers = sorted(project.papers, key=lambda p: p.order_index)
+    return [
+        DashboardGroupRead(
+            key=group.key,
+            label=group.label,
+            kind=group.kind,
+            stats=compute_dashboard_stats(session, project_id, group.papers),
+        )
+        for group in group_papers(papers, project.import_batches)
+    ]

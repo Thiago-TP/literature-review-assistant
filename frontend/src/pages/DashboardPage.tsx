@@ -1,13 +1,25 @@
 import { useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { ArrowLeft, Search, Star } from 'lucide-react'
+import { ArrowLeft, Layers, Search, Star } from 'lucide-react'
 import { useProject, useSetLastViewed } from '../hooks/useProjects'
-import { useDashboard } from '../hooks/useDashboard'
-import { usePapers } from '../hooks/usePapers'
-import { Card, EmptyState, Input, Label, SECTION_HEADING_GAP, SectionHeading, Spinner } from '../components/ui'
+import { useDashboard, useDashboardGroups } from '../hooks/useDashboard'
+import { usePaperGroups, usePapers } from '../hooks/usePapers'
+import { usePersistentState } from '../hooks/usePersistentState'
+import {
+  Button,
+  Card,
+  EmptyState,
+  Input,
+  Label,
+  SECTION_HEADING_GAP,
+  SectionHeading,
+  Spinner,
+} from '../components/ui'
+import type { DashboardStats } from '../types'
 import ThemeToggle from '../components/ThemeToggle'
 import HelpLink from '../components/HelpLink'
 import {
+  FULLY_TAGGED_HINT,
   percentLabel,
   ratingHint,
   scoreHint,
@@ -44,6 +56,136 @@ function truncate(text: string, max: number): string {
   return text.length > max ? `${text.slice(0, max)}…` : text
 }
 
+/**
+ * The dashboard's first three rows -- the numbers, the tag distribution and
+ * the top papers -- for one set of papers: the whole review, or one
+ * spreadsheet's share of it when the dashboard is split by file.
+ */
+function Summary({ stats, onOpenPaper }: { stats: DashboardStats; onOpenPaper: (paperId: number) => void }) {
+  const maxCount = Math.max(1, ...stats.tag_distribution.map((e) => e.count))
+  return (
+    <>
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+        <StatTile label="Papers" value={String(stats.total_papers)} />
+        <StatTile
+          label="Fully tagged"
+          value={`${stats.fully_tagged_count}/${stats.in_review_count}`}
+          percent={percentLabel(stats.fully_tagged_count, stats.in_review_count)}
+          hint={FULLY_TAGGED_HINT}
+        />
+        <StatTile
+          label="Rated"
+          value={`${stats.rated_count}/${stats.total_papers}`}
+          percent={percentLabel(stats.rated_count, stats.total_papers)}
+        />
+        <StatTile
+          label="With notes"
+          value={`${stats.with_notes_count}/${stats.total_papers}`}
+          percent={percentLabel(stats.with_notes_count, stats.total_papers)}
+        />
+        <StatTile
+          label="Average rating"
+          value={
+            stats.average_rating !== null
+              ? `${stats.average_rating.toFixed(1)}/${trimScale(stats.max_rating)}`
+              : '—'
+          }
+          percent={
+            stats.average_rating !== null
+              ? percentLabel(stats.average_rating, stats.max_rating)
+              : null
+          }
+          hint={
+            stats.average_rating !== null
+              ? `Out of a fixed scale of ${trimScale(stats.max_rating)}, averaged over the ${stats.rated_count} rated ${stats.rated_count === 1 ? 'paper' : 'papers'} only. Rating is your own judgement; nothing in the app sets it.`
+              : 'No paper has been rated yet. Rating is your own judgement of a paper, zero to five stars.'
+          }
+        />
+        <StatTile
+          label="Average score"
+          value={
+            stats.max_score > 0
+              ? `${stats.average_score.toFixed(1)}/${trimScale(stats.max_score)}`
+              : stats.average_score.toFixed(1)
+          }
+          percent={percentLabel(stats.average_score, stats.max_score)}
+          hint={
+            stats.max_score > 0
+              ? 'Out of the highest score in this review. A paper scores the weights of its tags plus its rating.'
+              : undefined
+          }
+        />
+      </div>
+
+      <Card className="p-5">
+        <SectionHeading as="h2" className={SECTION_HEADING_GAP}>
+          Tag distribution
+        </SectionHeading>
+        {stats.tag_distribution.length === 0 ? (
+          <p className="text-sm text-text-muted">No tags assigned yet.</p>
+        ) : (
+          <div className="flex flex-col gap-2.5">
+            {stats.tag_distribution.map((entry) => (
+              <div key={entry.option_id} className="flex items-center gap-3">
+                <div className="w-56 shrink-0 truncate text-xs text-text-muted" title={entry.option_path}>
+                  <span className="text-text">{entry.field_name}</span>
+                  {' · '}
+                  {entry.option_path}
+                </div>
+                <div className="flex-1 rounded bg-surface-muted">
+                  <div
+                    className="flex h-3.5 items-center justify-end rounded-r bg-accent pr-1.5"
+                    style={{ width: `${(entry.count / maxCount) * 100}%` }}
+                  >
+                    <span className="text-[10px] font-medium text-accent-fg">{entry.count}</span>
+                  </div>
+                </div>
+                {entry.weight !== 0 && (
+                  <span className="w-20 shrink-0 whitespace-nowrap text-right text-xs text-text-muted">
+                    weight {entry.weight}
+                  </span>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+      </Card>
+
+      <Card className="p-5">
+        <SectionHeading as="h2" className={SECTION_HEADING_GAP}>
+          Top papers by score
+        </SectionHeading>
+        <div className="flex flex-col divide-y divide-border">
+          {stats.top_papers.map((p, i) => (
+            <button
+              key={p.id}
+              onClick={() => onOpenPaper(p.id)}
+              className="flex items-center gap-3 py-2.5 text-left hover:bg-surface-muted"
+            >
+              <span className="w-5 shrink-0 text-xs text-text-muted">{i + 1}</span>
+              <span className="flex-1 truncate text-sm text-text">{p.title}</span>
+              {p.rating !== null && (
+                <span
+                  className="flex items-center gap-0.5 text-xs text-text-muted"
+                  title={ratingHint(p.rating)}
+                >
+                  <Star size={12} fill="currentColor" /> {p.rating}
+                </span>
+              )}
+              <span
+                className="w-16 shrink-0 text-right text-sm font-semibold text-text"
+                title={scoreHint(p.score, scorePartsFromTotals(p.score, p.rating))}
+              >
+                {p.score}
+              </span>
+            </button>
+          ))}
+        </div>
+      </Card>
+    </>
+  )
+}
+
 export default function DashboardPage() {
   const { projectId: projectIdParam } = useParams()
   const projectId = Number(projectIdParam)
@@ -51,6 +193,14 @@ export default function DashboardPage() {
 
   const { data: project } = useProject(projectId)
   const { data: stats, isLoading } = useDashboard(projectId)
+  // Split by file, the summary is shown once per spreadsheet the papers came
+  // from. Its own switch, apart from the workspace's: splitting one view
+  // need not reorder the other. Offered once there are two groups or more.
+  const { data: paperGroups } = usePaperGroups(projectId)
+  const [splitStored, setSplitByFile] = usePersistentState(`splitDashboardByFile:${projectId}`, false)
+  const canSplit = (paperGroups?.length ?? 0) > 1
+  const split = splitStored && canSplit
+  const { data: groupStats } = useDashboardGroups(projectId, split)
   const { data: papers } = usePapers(projectId)
   const setLastViewed = useSetLastViewed(projectId)
   const [query, setQuery] = useState('')
@@ -78,8 +228,6 @@ export default function DashboardPage() {
     )
   }
 
-  const maxCount = Math.max(1, ...stats.tag_distribution.map((e) => e.count))
-
   return (
     <div>
       <nav className="flex items-center justify-between border-b border-border px-8 py-4">
@@ -103,122 +251,39 @@ export default function DashboardPage() {
           />
         ) : (
           <div className="flex flex-col gap-6">
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-              <StatTile label="Papers" value={String(stats.total_papers)} />
-              <StatTile
-                label="Fully tagged"
-                value={`${stats.fully_tagged_count}/${stats.total_papers}`}
-                percent={percentLabel(stats.fully_tagged_count, stats.total_papers)}
-              />
-              <StatTile
-                label="Rated"
-                value={`${stats.rated_count}/${stats.total_papers}`}
-                percent={percentLabel(stats.rated_count, stats.total_papers)}
-              />
-              <StatTile
-                label="With notes"
-                value={`${stats.with_notes_count}/${stats.total_papers}`}
-                percent={percentLabel(stats.with_notes_count, stats.total_papers)}
-              />
-              <StatTile
-                label="Average rating"
-                value={
-                  stats.average_rating !== null
-                    ? `${stats.average_rating.toFixed(1)}/${trimScale(stats.max_rating)}`
-                    : '—'
-                }
-                percent={
-                  stats.average_rating !== null
-                    ? percentLabel(stats.average_rating, stats.max_rating)
-                    : null
-                }
-                hint={
-                  stats.average_rating !== null
-                    ? `Out of a fixed scale of ${trimScale(stats.max_rating)}, averaged over the ${stats.rated_count} rated ${stats.rated_count === 1 ? 'paper' : 'papers'} only. Rating is your own judgement; nothing in the app sets it.`
-                    : 'No paper has been rated yet. Rating is your own judgement of a paper, zero to five stars.'
-                }
-              />
-              <StatTile
-                label="Average score"
-                value={
-                  stats.max_score > 0
-                    ? `${stats.average_score.toFixed(1)}/${trimScale(stats.max_score)}`
-                    : stats.average_score.toFixed(1)
-                }
-                percent={percentLabel(stats.average_score, stats.max_score)}
-                hint={
-                  stats.max_score > 0
-                    ? 'Out of the highest score in this review. A paper scores the weights of its tags plus its rating.'
-                    : undefined
-                }
-              />
-            </div>
-
-            <Card className="p-5">
-              <SectionHeading as="h2" className={SECTION_HEADING_GAP}>
-                Tag distribution
-              </SectionHeading>
-              {stats.tag_distribution.length === 0 ? (
-                <p className="text-sm text-text-muted">No tags assigned yet.</p>
-              ) : (
-                <div className="flex flex-col gap-2.5">
-                  {stats.tag_distribution.map((entry) => (
-                    <div key={entry.option_id} className="flex items-center gap-3">
-                      <div className="w-56 shrink-0 truncate text-xs text-text-muted" title={entry.option_path}>
-                        <span className="text-text">{entry.field_name}</span>
-                        {' · '}
-                        {entry.option_path}
-                      </div>
-                      <div className="flex-1 rounded bg-surface-muted">
-                        <div
-                          className="flex h-3.5 items-center justify-end rounded-r bg-accent pr-1.5"
-                          style={{ width: `${(entry.count / maxCount) * 100}%` }}
-                        >
-                          <span className="text-[10px] font-medium text-accent-fg">{entry.count}</span>
-                        </div>
-                      </div>
-                      {entry.weight !== 0 && (
-                        <span className="w-20 shrink-0 whitespace-nowrap text-right text-xs text-text-muted">
-                          weight {entry.weight}
-                        </span>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              )}
-            </Card>
-
-            <Card className="p-5">
-              <SectionHeading as="h2" className={SECTION_HEADING_GAP}>
-                Top papers by score
-              </SectionHeading>
-              <div className="flex flex-col divide-y divide-border">
-                {stats.top_papers.map((p, i) => (
-                  <button
-                    key={p.id}
-                    onClick={() => openPaper(p.id)}
-                    className="flex items-center gap-3 py-2.5 text-left hover:bg-surface-muted"
-                  >
-                    <span className="w-5 shrink-0 text-xs text-text-muted">{i + 1}</span>
-                    <span className="flex-1 truncate text-sm text-text">{p.title}</span>
-                    {p.rating !== null && (
-                      <span
-                        className="flex items-center gap-0.5 text-xs text-text-muted"
-                        title={ratingHint(p.rating)}
-                      >
-                        <Star size={12} fill="currentColor" /> {p.rating}
-                      </span>
-                    )}
-                    <span
-                      className="w-16 shrink-0 text-right text-sm font-semibold text-text"
-                      title={scoreHint(p.score, scorePartsFromTotals(p.score, p.rating))}
-                    >
-                      {p.score}
-                    </span>
-                  </button>
-                ))}
+            {canSplit && (
+              <div className="-mb-3 flex justify-end">
+                <Button
+                  variant={split ? 'toggled' : 'secondary'}
+                  aria-pressed={split}
+                  className="!px-2 !py-1 text-xs"
+                  title="Show the numbers, tag distribution and top papers once per file the papers came from"
+                  onClick={() => setSplitByFile((value) => !value)}
+                >
+                  <Layers size={13} /> Split by file
+                </Button>
               </div>
-            </Card>
+            )}
+            {split ? (
+              groupStats ? (
+                groupStats.map((group) => (
+                  <section key={group.key} className="flex flex-col gap-6">
+                    <h2 className="border-b border-border pb-2 font-serif text-xl text-text">
+                      {group.label}
+                      <span className="ml-2 font-sans text-sm text-text-muted">
+                        {group.stats.total_papers}{' '}
+                        {group.stats.total_papers === 1 ? 'paper' : 'papers'}
+                      </span>
+                    </h2>
+                    <Summary stats={group.stats} onOpenPaper={openPaper} />
+                  </section>
+                ))
+              ) : (
+                <Spinner className="h-5 w-5 self-center text-text-muted" />
+              )
+            ) : (
+              <Summary stats={stats} onOpenPaper={openPaper} />
+            )}
 
             <Card className="p-5">
               <div className={`flex items-center justify-between gap-3 ${SECTION_HEADING_GAP}`}>

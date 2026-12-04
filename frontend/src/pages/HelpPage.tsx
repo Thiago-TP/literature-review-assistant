@@ -115,7 +115,7 @@ export default function HelpPage() {
             <Figure
               name="workspace"
               alt="The review workspace, showing the progress overview above a single paper with its tags and notes"
-              caption="The workspace: progress across the whole review at the top, the paper you are on below it. (Example data.)"
+              caption="The workspace: progress across the whole review at the top, the paper you are on below it, and its tags in the column beside. (Example data.)"
             />
           </Section>
 
@@ -134,7 +134,9 @@ export default function HelpPage() {
                 Web of Science, or any sheet with <code>Title</code> and <code>Abstract</code>{' '}
                 columns. You get a preview before anything is saved, with likely duplicates flagged
                 and unchecked so re-importing or combining two databases will not double up your
-                list.
+                list. When there are any, they open in a window of their own, each beside the paper
+                it matches (title, authors, year and DOI), so you can tick the ones to bring in
+                anyway; the full list of rows below can be stretched by its corner.
               </li>
               <li>
                 <strong>Add one paper</strong> <br />Search by DOI or by title and the details are
@@ -156,17 +158,66 @@ export default function HelpPage() {
               losing work.
             </p>
             <p>
+              The paper, its rating and your notes sit in the left column; its tags, with{' '}
+              <strong>Manage fields and tags</strong> below them, in the right. Drag the divider
+              between the two to give either side more room, or focus it and use the arrow keys;
+              double-click it to put it back. The split is remembered, and on a narrow window the
+              columns stack instead.
+            </p>
+            <p>
+              To keep a long list of fields short, click a field's name to fold its tags away, and
+              again to bring them back, or use <strong>Expand all</strong> and{' '}
+              <strong>Collapse all</strong> at the top of the card. A folded field still shows the
+              tags the paper has beside its name. Fields stay folded or open as you move from paper
+              to paper, so you only set this up once; a field you add starts open.
+            </p>
+            <p>
+              A field turns blue once the paper has a tag in it, and stays plain until then, so
+              what is left to tag on a paper is whatever has no colour.
+            </p>
+            <p>
               Move between papers with the <strong>&lt;</strong> and <strong>&gt;</strong> buttons,
               the left and right arrow keys, the <strong>Go to #</strong> box, or by clicking any
               tile in the progress overview.
+            </p>
+            <p>
+              Papers come in the order they were added unless you pick another from the{' '}
+              <strong>Order</strong> menu above the tiles: by publication year, oldest or newest
+              first, with papers that have no year at the end. The tiles, the arrows and the
+              paper numbers all follow it, so <strong>Go to #</strong> counts in that order too.
+              The choice is remembered for each review.
+            </p>
+            <p>
+              <strong>Filter</strong>, beside it, narrows the papers down by title, author or
+              journal (any part of them, ignoring case and accents), by a range of years within
+              those the review's papers span, and by tags. A paper has to match everything you fill in. Tags from the same field mean any
+              of them, from different fields all of them, and a tag includes its subtopics, so
+              filtering by Medicine finds a paper tagged only Oncology under it. While a filter is
+              on, the tiles and the arrows go through the matching papers only, and the heading
+              says how many of the review that is. If you tag the open paper out of the filter it
+              stays open, with a dashed outline on its tile, until you move on. The filter is
+              remembered for each review; <strong>Clear filters</strong>, beside the count in the
+              heading, drops it. The filter box folds away with the progress panel; turning{' '}
+              <strong>Filter</strong> on while the panel is folded opens just the filter box.
+            </p>
+            <p>
+              A review built from several spreadsheets, say one export per theme, can follow
+              them one at a time. Each import remembers the file it came from, and once a review
+              has papers from more than one, <strong>Split by file</strong> appears beside{' '}
+              <strong>Filter</strong>. With it on, the tiles come in a section per file, each
+              with its own count of fully tagged papers, and the arrows go through one file's
+              papers before moving to the next. Papers added one by one have a section of their
+              own, and so do papers imported before files were recorded, since which file those
+              came from is not known. Turn it off to see the review as one again.
             </p>
             <p>
               <strong>Highlighting.</strong> Press <strong>Highlight</strong> above the title to
               turn the highlighter on, then select any part of the title or abstract to mark it.
               Marks are saved with the paper and are still there when you come back to it. Click a
               mark while the highlighter is on to remove it, or <strong>Clear all</strong> to
-              remove every mark on the paper. With the highlighter off, selecting text behaves
-              normally so copying a sentence does not leave a mark behind.
+              remove every mark on the paper (it asks first, since that cannot be undone). With
+              the highlighter off, selecting text behaves normally so copying a sentence does
+              not leave a mark behind.
             </p>
           </Section>
 
@@ -195,6 +246,20 @@ export default function HelpPage() {
               it, and a subtopic under that, as deep as you like. A paper can carry any number of
               tags from any field, at any depth.
             </p>
+            <p>
+              Fields and tags come in the order you made them until you change it: drag one by the
+              grip on its left, or focus the grip and use the up and down arrow keys. A tag moves
+              among the tags at its own level, so a catch-all like "Not applicable" can
+              sit at the top of its field whenever it was added. The order you set is the one the
+              tag panel, the review plan and the export all use.
+            </p>
+            <p>
+              To change a tag's level, turning a topic into a subtopic of another tag or a subtopic
+              back into a topic, use the tree button beside it and pick where it goes. Its own
+              subtopics go with it, and papers tagged with it keep the tag. It lands last at its
+              new level, ready to be dragged into place. Tags in the two built-in fields stay where
+              they are.
+            </p>
             <Figure
               name="fields"
               alt="The manage fields and tags panel, with a field expanded to show its tags and their weight boxes"
@@ -214,7 +279,10 @@ export default function HelpPage() {
               <strong>Review plan</strong> in the top right while you are working. It holds five
               written sections, a note on what each field asks, and what each level of{' '}
               <strong>Adherence</strong> means. Nothing in it is required, and every box saves by
-              itself when you click away.
+              itself when you click away. Boxes grow with what you write in them. 
+              Click the heading of a section, or of a field under <em>What the fields and tags mean</em>,
+              to fold it away, or use <strong>Collapse all</strong> to see just the headings.
+              Whatever you fold stays folded the next time you open the plan.
             </p>
             <p>
               Anything you write about a tag comes back to you where you need it: hover a tag while
@@ -313,6 +381,31 @@ export default function HelpPage() {
                 Every field has at least one tag. The paper is fully tagged.
               </p>
               <p className="flex items-center gap-2">
+                <span
+                  className="flex h-4 w-4 shrink-0 items-center justify-center rounded"
+                  style={{ backgroundColor: 'var(--color-danger)' }}
+                  aria-hidden="true"
+                >
+                  <svg viewBox="0 0 10 10" className="h-4 w-4">
+                    <line
+                      x1="2"
+                      y1="8"
+                      x2="8"
+                      y2="2"
+                      stroke="var(--color-danger-fg)"
+                      strokeWidth="0.9"
+                      strokeLinecap="round"
+                    />
+                  </svg>
+                </span>
+                {/* One flex item: bare text beside <strong> would split into columns. */}
+                <span>
+                  Tagged <strong>Insufficient</strong> for Adherence. The paper is out of the
+                  review, so how many of its other fields are tagged stops mattering, and the tile
+                  says so instead of showing its progress.
+                </span>
+              </p>
+              <p className="flex items-center gap-2">
                 <Star
                   size={15}
                   fill="#f5c518"
@@ -336,13 +429,14 @@ export default function HelpPage() {
             </div>
             <p>
               Hovering a tile spells all of that out in words. The heading shows how many papers
-              are fully tagged and what share of the review that is, and clicking the heading folds
-              the panel away when you want the room.
+              are fully tagged and what share that is of the papers still in the review: those
+              tagged Insufficient are left out of both numbers, here and on the dashboard. Clicking
+              the heading folds the panel away when you want the room.
             </p>
             <Figure
               name="overview"
               alt="The progress overview: a row of coloured tiles with corner badges, above a legend"
-              caption="Colour for progress, corners for rated and noted."
+              caption="Colour for progress, struck-through red for insufficient adherence, corners for rated and noted."
             />
           </Section>
 
@@ -351,7 +445,10 @@ export default function HelpPage() {
               <strong>Dashboard</strong> in the top right of a review summarises the whole thing:
               how many papers are fully tagged, rated and annotated, which tags you have used most,
               and your highest-scoring papers. Click any paper in either list to jump straight to
-              it.
+              it. In a review with papers from several spreadsheets, <strong>Split by file</strong>{' '}
+              shows those numbers, the tag distribution and the top papers once per file instead;
+              the list of all papers below stays whole. The average score is still read against
+              the best score in the whole review, so the files can be compared.
             </p>
             <p>
               The averages are shown against the scale they are read on. Rating is out of five.
