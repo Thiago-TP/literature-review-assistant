@@ -228,6 +228,13 @@ export default function HelpPage() {
               sit at the top of its field whenever it was added. The order you set is the one the
               tag panel, the review plan and the export all use.
             </p>
+            <p>
+              To change a tag's level, turning a topic into a subtopic of another tag or a subtopic
+              back into a topic, use the tree button beside it and pick where it goes. Its own
+              subtopics go with it, and papers tagged with it keep the tag. It lands last at its
+              new level, ready to be dragged into place. Tags in the two built-in fields stay where
+              they are.
+            </p>
             <Figure
               name="fields"
               alt="The manage fields and tags panel, with a field expanded to show its tags and their weight boxes"

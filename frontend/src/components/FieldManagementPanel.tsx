@@ -1,11 +1,38 @@
 import { useState, type ReactNode } from 'react'
-import { ChevronDown, ChevronRight, Pencil, Plus, Trash2 } from 'lucide-react'
+import { ChevronDown, ChevronRight, ListTree, Pencil, Plus, Trash2 } from 'lucide-react'
 import type { TagField, TagOption } from '../types'
 import { useFieldMutations } from '../hooks/useTagFields'
 import { usePersistentState } from '../hooks/usePersistentState'
 import Sortable from './Sortable'
-import { Button, Card, Input, SectionHeading } from './ui'
+import { Button, Card, Input, SectionHeading, Select } from './ui'
 import { MAX_TAG_WEIGHT } from '../constants'
+
+/**
+ * Where a tag could be moved to: every other tag of its field, named by its
+ * path. The tag itself and its own subtopics are left out, since a tag
+ * cannot go under itself.
+ */
+function moveDestinations(
+  options: TagOption[],
+  movingId: number,
+  path: string[] = []
+): { id: number; label: string }[] {
+  return options.flatMap((option) => {
+    if (option.id === movingId) return []
+    const here = [...path, option.value]
+    return [{ id: option.id, label: here.join(' › ') }, ...moveDestinations(option.children, movingId, here)]
+  })
+}
+
+/** The id of the tag `id` sits under, or null for a topic. */
+function parentOf(options: TagOption[], id: number, parent: number | null = null): number | null | undefined {
+  for (const option of options) {
+    if (option.id === id) return parent
+    const found = parentOf(option.children, id, option.id)
+    if (found !== undefined) return found
+  }
+  return undefined
+}
 
 function extractErrorMessage(error: unknown): string {
   if (error && typeof error === 'object' && 'message' in error) {
@@ -34,6 +61,9 @@ export default function FieldManagementPanel({ projectId, fields }: { projectId:
   const [addingChildToOptionId, setAddingChildToOptionId] = useState<number | null>(null)
   const [newChildValue, setNewChildValue] = useState('')
   const [newRootOptionValue, setNewRootOptionValue] = useState('')
+  const [movingOptionId, setMovingOptionId] = useState<number | null>(null)
+  // The destination picked, as the select holds it: '' for the top level.
+  const [moveTarget, setMoveTarget] = useState('')
 
   const mutations = useFieldMutations(projectId)
 
@@ -50,8 +80,8 @@ export default function FieldManagementPanel({ projectId, fields }: { projectId:
 
   /**
    * One level of a field's tags -- its topics, or one tag's subtopics -- in an
-   * order of the reviewer's choosing. Tags only move among their own level:
-   * turning a topic into a subtopic is another matter.
+   * order of the reviewer's choosing. Dragging only moves a tag among its own
+   * level; changing level is what the move button beside it is for.
    */
   function renderOptionLevel(
     options: TagOption[],
@@ -87,6 +117,8 @@ export default function FieldManagementPanel({ projectId, fields }: { projectId:
     grip: ReactNode,
     dragging: boolean
   ) {
+    const fieldOptions = fields.find((field) => field.id === fieldId)?.options ?? []
+    const currentParent = parentOf(fieldOptions, option.id) ?? null
     return (
       <div style={{ marginLeft: depth * 18 }}>
         <div
@@ -118,6 +150,22 @@ export default function FieldManagementPanel({ projectId, fields }: { projectId:
                 className="ml-1 text-text-muted hover:text-accent"
               >
                 <Plus size={12} />
+              </button>
+              <button
+                aria-label={`Move ${option.value} to another level`}
+                aria-expanded={movingOptionId === option.id}
+                title="Make it a subtopic of another tag, or a topic of its own"
+                onClick={() => {
+                  if (movingOptionId === option.id) {
+                    setMovingOptionId(null)
+                    return
+                  }
+                  setMovingOptionId(option.id)
+                  setMoveTarget(currentParent === null ? '' : String(currentParent))
+                }}
+                className={movingOptionId === option.id ? 'text-accent' : 'text-text-muted hover:text-accent'}
+              >
+                <ListTree size={12} />
               </button>
               <button
                 aria-label={`Rename ${option.value}`}
@@ -169,6 +217,50 @@ export default function FieldManagementPanel({ projectId, fields }: { projectId:
             />
             <Button type="submit" variant="secondary" className="shrink-0">
               Save
+            </Button>
+          </form>
+        )}
+
+        {movingOptionId === option.id && (
+          <form
+            className="mt-1 flex gap-2"
+            onSubmit={(e) => {
+              e.preventDefault()
+              mutations.moveOption.mutate(
+                {
+                  fieldId,
+                  optionId: option.id,
+                  parentOptionId: moveTarget === '' ? null : Number(moveTarget),
+                },
+                {
+                  onSuccess: () => setMovingOptionId(null),
+                  onError: (error) => alert(extractErrorMessage(error)),
+                }
+              )
+            }}
+          >
+            <Select
+              compact={false}
+              className="min-w-0"
+              aria-label={`Where ${option.value} goes`}
+              value={moveTarget}
+              onChange={(e) => setMoveTarget(e.target.value)}
+              autoFocus
+            >
+              <option value="">Top level, as a topic</option>
+              {moveDestinations(fieldOptions, option.id).map((destination) => (
+                <option key={destination.id} value={destination.id}>
+                  Under {destination.label}
+                </option>
+              ))}
+            </Select>
+            <Button
+              type="submit"
+              variant="secondary"
+              className="shrink-0"
+              disabled={moveTarget === (currentParent === null ? '' : String(currentParent))}
+            >
+              Move
             </Button>
           </form>
         )}
@@ -341,7 +433,8 @@ export default function FieldManagementPanel({ projectId, fields }: { projectId:
                       {!field.is_protected && (
                         <>
                           Use the + on each tag to add a subtopic (and inside it, a sub-subtopic, and so
-                          on).{' '}
+                          on), and the tree beside it to make a tag a subtopic of another, or a topic of
+                          its own.{' '}
                         </>
                       )}
                       The number next to each tag is how much it contributes to the paper score (0 to{' '}

@@ -7,6 +7,7 @@ from app.deps import SessionDep, get_field_or_404, get_option_or_404, get_projec
 from app.models import TagAssignment, TagField, TagOption
 from app.schemas import (
     FieldOrder,
+    OptionMove,
     OptionOrder,
     TagFieldCreate,
     TagFieldRead,
@@ -195,6 +196,48 @@ def reorder_options(
     for position, option_id in enumerate(payload.option_ids):
         siblings[option_id].position = position
         session.add(siblings[option_id])
+    session.commit()
+    session.refresh(field)
+    return _field_to_read(field)
+
+
+@router.put("/{field_id}/options/{option_id}/parent", response_model=TagFieldRead)
+def move_option(
+    project_id: int, field_id: int, option_id: int, payload: OptionMove, session: SessionDep
+) -> TagFieldRead:
+    """Turn a topic into a subtopic of another tag, a subtopic into a topic,
+    or move a subtopic under a different tag -- always within the field.
+
+    Its own subtopics go with it, and papers tagged with it keep the tag: it
+    is the same tag, in a new place. It goes last at its new level, to be put
+    in order from there. Blocked in protected fields, as renaming and deleting
+    are: their tags are fixed, and the insufficient-adherence check looks for
+    Insufficient at Adherence's top level.
+    """
+    field = get_field_or_404(project_id, field_id, session)
+    if field.is_protected:
+        raise HTTPException(
+            status_code=400, detail="Tags in protected fields cannot be moved to another level"
+        )
+    option = get_option_or_404(field_id, option_id, session)
+    parent_id = payload.parent_option_id
+    if parent_id is not None:
+        get_option_or_404(field_id, parent_id, session)  # 404s if missing or in another field
+        if parent_id in _collect_with_descendants(option):
+            raise HTTPException(
+                status_code=400, detail="A tag cannot go under itself or one of its own subtopics"
+            )
+    if parent_id == option.parent_id:
+        return _field_to_read(field)
+
+    siblings = [o for o in field.options if o.parent_id == parent_id]
+    if any(o.value == option.value for o in siblings):
+        raise HTTPException(
+            status_code=400, detail=f"Tag '{option.value}' already exists at that level"
+        )
+    option.parent_id = parent_id
+    option.position = max((o.position for o in siblings), default=-1) + 1
+    session.add(option)
     session.commit()
     session.refresh(field)
     return _field_to_read(field)

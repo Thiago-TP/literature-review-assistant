@@ -54,15 +54,21 @@ export function Input(props: InputHTMLAttributes<HTMLInputElement>) {
 }
 
 /**
- * A native dropdown dressed like `Input`, in the compact size that sits in a
- * card header beside other controls. Native rather than custom so keyboard
- * use and screen readers come for free.
+ * A native dropdown dressed like `Input`. Native rather than custom so
+ * keyboard use and screen readers come for free. `compact` is the small size
+ * that sits in a card header beside other controls; the full size matches an
+ * `Input` and fills its row, for use in a form beside one.
  */
-export function Select(props: SelectHTMLAttributes<HTMLSelectElement>) {
+export function Select({
+  compact = true,
+  className = '',
+  ...props
+}: SelectHTMLAttributes<HTMLSelectElement> & { compact?: boolean }) {
+  const size = compact ? 'px-2 py-1 text-xs' : 'w-full px-3 py-2 text-sm'
   return (
     <select
       {...props}
-      className={`rounded-md border border-border bg-surface px-2 py-1 text-xs text-text outline-none focus:border-accent ${props.className ?? ''}`}
+      className={`rounded-md border border-border bg-surface ${size} text-text outline-none focus:border-accent ${className}`}
     />
   )
 }

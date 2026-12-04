@@ -27,6 +27,11 @@ export const fieldsApi = {
   ) => api.patch<TagOption>(`/projects/${projectId}/fields/${fieldId}/options/${optionId}`, payload),
   removeOption: (projectId: number, fieldId: number, optionId: number) =>
     api.delete(`/projects/${projectId}/fields/${fieldId}/options/${optionId}`),
+  /** Puts a tag under another tag of its field, or at the top level for null. */
+  moveOption: (projectId: number, fieldId: number, optionId: number, parentOptionId: number | null) =>
+    api.put<TagField>(`/projects/${projectId}/fields/${fieldId}/options/${optionId}/parent`, {
+      parent_option_id: parentOptionId,
+    }),
   /** Every field of the review, in the new order. */
   reorderFields: (projectId: number, fieldIds: number[]) =>
     api.put<TagField[]>(`/projects/${projectId}/fields/order`, { field_ids: fieldIds }),
