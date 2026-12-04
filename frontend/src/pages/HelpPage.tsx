@@ -217,6 +217,13 @@ export default function HelpPage() {
               it, and a subtopic under that, as deep as you like. A paper can carry any number of
               tags from any field, at any depth.
             </p>
+            <p>
+              Fields and tags come in the order you made them until you change it: drag one by the
+              grip on its left, or focus the grip and use the up and down arrow keys. A tag moves
+              among the tags at its own level, so a catch-all like "Not applicable" can
+              sit at the top of its field whenever it was added. The order you set is the one the
+              tag panel, the review plan and the export all use.
+            </p>
             <Figure
               name="fields"
               alt="The manage fields and tags panel, with a field expanded to show its tags and their weight boxes"
