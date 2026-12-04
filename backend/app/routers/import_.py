@@ -4,7 +4,7 @@ from fastapi import APIRouter, HTTPException, UploadFile
 from sqlmodel import col, select
 
 from app.deps import SessionDep, get_project_or_404
-from app.models import Paper
+from app.models import ImportBatch, Paper
 from app.schemas import (
     DuplicateInfo,
     ImportCommitRequest,
@@ -73,7 +73,10 @@ async def preview_import(
         )
     duplicate_count = sum(1 for r in rows if r.is_duplicate)
     return ImportPreviewResponse(
-        rows=rows, new_count=len(rows) - duplicate_count, duplicate_count=duplicate_count
+        rows=rows,
+        new_count=len(rows) - duplicate_count,
+        duplicate_count=duplicate_count,
+        file_name=file.filename,
     )
 
 
@@ -85,6 +88,9 @@ def commit_import(
     order_index = next_order_index(session, project_id)
     paper_ids: list[int] = []
     skipped_count = 0
+    # Recorded only once a paper is actually added, so an import that skips
+    # every row leaves no empty file behind.
+    batch: ImportBatch | None = None
 
     for row in payload.rows:
         action = payload.actions.get(row.row_index, row.default_action)
@@ -103,6 +109,12 @@ def commit_import(
             raw_metadata=row.raw_metadata,
             order_index=order_index,
         )
+        if payload.file_name:
+            if batch is None:
+                batch = ImportBatch(project_id=project_id, file_name=payload.file_name)
+                session.add(batch)
+                session.flush()
+            paper.import_batch_id = batch.id
         order_index += 1
         session.add(paper)
         session.flush()

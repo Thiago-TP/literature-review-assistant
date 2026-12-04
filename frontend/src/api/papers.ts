@@ -3,6 +3,7 @@ import type {
   HighlightField,
   PaperCreateResult,
   PaperDetail,
+  PaperGroup,
   PaperListItem,
   PaperSource,
 } from '../types'
@@ -20,6 +21,8 @@ export interface PaperCreatePayload {
 }
 
 export const papersApi = {
+  /** The review's papers by the spreadsheet each came from. */
+  groups: (projectId: number) => api.get<PaperGroup[]>(`/projects/${projectId}/paper-groups`),
   list: (projectId: number) => api.get<PaperListItem[]>(`/projects/${projectId}/papers`),
   get: (projectId: number, paperId: number) =>
     api.get<PaperDetail>(`/projects/${projectId}/papers/${paperId}`),

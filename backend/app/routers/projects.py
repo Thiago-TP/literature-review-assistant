@@ -10,6 +10,7 @@ from app.deps import SessionDep, get_project_or_404
 from app.models import Paper, Project, TagField, TagOption
 from app.schemas import (
     LastViewedUpdate,
+    PaperGroupRead,
     ProjectCreate,
     ProjectRead,
     ProjectUpdate,
@@ -17,6 +18,7 @@ from app.schemas import (
     ReviewPlanUpdate,
 )
 from app.services import review_plan, tag_repo
+from app.services.paper_groups import group_papers
 
 router = APIRouter(prefix="/api/projects", tags=["projects"])
 
@@ -149,6 +151,25 @@ def _to_plan_read(session: SessionDep, project: Project) -> ReviewPlanRead:
         filled=progress.filled,
         total=progress.total,
     )
+
+
+@router.get("/{project_id}/paper-groups", response_model=list[PaperGroupRead])
+def list_paper_groups(project_id: int, session: SessionDep) -> list[PaperGroupRead]:
+    """The review's papers by the spreadsheet each came from, for following
+    progress file by file. Papers are listed by id, in the order they were
+    added; the workspace puts them in its own order."""
+    project = get_project_or_404(project_id, session)
+    papers = sorted(project.papers, key=lambda p: p.order_index)
+    return [
+        PaperGroupRead(
+            key=group.key,
+            label=group.label,
+            kind=group.kind,
+            imported_at=group.imported_at,
+            paper_ids=[p.id for p in group.papers],
+        )
+        for group in group_papers(papers, project.import_batches)
+    ]
 
 
 @router.get("/{project_id}/plan", response_model=ReviewPlanRead)

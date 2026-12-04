@@ -6,6 +6,7 @@ import {
   ClipboardList,
   FilePlus,
   Filter,
+  Layers,
   LayoutDashboard,
   UploadCloud,
   X,
@@ -13,6 +14,7 @@ import {
 import { useProject, useRememberLastViewed } from '../hooks/useProjects'
 import {
   usePaper,
+  usePaperGroups,
   usePapers,
   usePrefetchAdjacentPapers,
   useHighlights,
@@ -62,12 +64,31 @@ export default function ReviewWorkspacePage() {
     'added'
   )
   const paperOrder = isPaperOrder(storedOrder) ? storedOrder : 'added'
-  // Sorted here, once, so the tiles, previous/next, the arrow keys,
-  // "Paper N of M" and Go to # all walk the same order.
-  const sortedPapers = useMemo(
-    () => papersAsAdded && sortPapers(papersAsAdded, paperOrder),
-    [papersAsAdded, paperOrder]
+
+  // Progress split by the spreadsheet papers came from, for a review built
+  // from exports already divided by theme. Offered once there is more than
+  // one group to split into; remembered per review.
+  const { data: paperGroups } = usePaperGroups(projectId)
+  const [splitStored, setSplitByFile] = usePersistentState(`splitProgressByFile:${projectId}`, false)
+  const canSplit = (paperGroups?.length ?? 0) > 1
+  const split = splitStored && canSplit
+  const groupRank = useMemo(
+    () => new Map((paperGroups ?? []).flatMap((g, rank) => g.paper_ids.map((id) => [id, rank] as const))),
+    [paperGroups]
   )
+
+  // Sorted here, once, so the tiles, previous/next, the arrow keys,
+  // "Paper N of M" and Go to # all walk the same order. Split by file, that
+  // walk goes a file at a time, in the chosen order within each: a theme is
+  // finished before the next begins. A paper the groups have not caught up
+  // with yet goes last.
+  const sortedPapers = useMemo(() => {
+    if (!papersAsAdded) return papersAsAdded
+    const sorted = sortPapers(papersAsAdded, paperOrder)
+    if (!split) return sorted
+    const last = groupRank.size
+    return sorted.sort((a, b) => (groupRank.get(a.id) ?? last) - (groupRank.get(b.id) ?? last))
+  }, [papersAsAdded, paperOrder, split, groupRank])
   const { data: fields } = useTagFields(projectId)
   const rememberLastViewed = useRememberLastViewed(projectId)
   const updatePaper = useUpdatePaper(projectId)
@@ -353,6 +374,21 @@ export default function ReviewWorkspacePage() {
               onToggleCollapsed={toggleProgress}
               outsideFilterId={outsideFilterId}
               filtered={filtering}
+              groups={
+                split
+                  ? paperGroups?.map((group) => ({
+                      key: group.key,
+                      label: group.label,
+                      title:
+                        group.kind === 'file' && group.imported_at
+                          ? `Imported ${new Date(group.imported_at).toLocaleString()}`
+                          : group.kind === 'earlier'
+                            ? 'Which file these came from was not recorded when they were imported.'
+                            : 'Found by DOI or title, or typed in.',
+                      ids: new Set(group.paper_ids),
+                    }))
+                  : undefined
+              }
               controls={
                 <div className="flex flex-wrap items-center gap-3">
                   {/* Said out loud while a filter is on, folded panel or not,
@@ -368,6 +404,17 @@ export default function ReviewWorkspacePage() {
                         Clear filters
                       </Button>
                     </span>
+                  )}
+                  {canSplit && (
+                    <Button
+                      variant={split ? 'toggled' : 'secondary'}
+                      aria-pressed={split}
+                      className="!px-2 !py-1 text-xs"
+                      title="Show progress file by file, and go through one file's papers before the next's"
+                      onClick={() => setSplitByFile((value) => !value)}
+                    >
+                      <Layers size={13} /> Split by file
+                    </Button>
                   )}
                   <Button
                     variant={filterOpen ? 'toggled' : 'secondary'}
