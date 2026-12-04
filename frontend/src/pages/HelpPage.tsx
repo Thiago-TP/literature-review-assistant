@@ -161,6 +161,13 @@ export default function HelpPage() {
               tile in the progress overview.
             </p>
             <p>
+              Papers come in the order they were added unless you pick another from the{' '}
+              <strong>Order</strong> menu above the tiles: by publication year, oldest or newest
+              first, with papers that have no year at the end. The tiles, the arrows and the
+              paper numbers all follow it, so <strong>Go to #</strong> counts in that order too.
+              The choice is remembered for each review.
+            </p>
+            <p>
               <strong>Highlighting.</strong> Press <strong>Highlight</strong> above the title to
               turn the highlighter on, then select any part of the title or abstract to mark it.
               Marks are saved with the paper and are still there when you come back to it. Click a

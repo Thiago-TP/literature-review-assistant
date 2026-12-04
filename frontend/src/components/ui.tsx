@@ -1,5 +1,11 @@
 import { useEffect, useLayoutEffect, useRef } from 'react'
-import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, TextareaHTMLAttributes } from 'react'
+import type {
+  ButtonHTMLAttributes,
+  InputHTMLAttributes,
+  ReactNode,
+  SelectHTMLAttributes,
+  TextareaHTMLAttributes,
+} from 'react'
 
 const baseButton =
   'inline-flex items-center justify-center gap-1.5 rounded-md text-sm font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed'
@@ -36,6 +42,20 @@ export function Input(props: InputHTMLAttributes<HTMLInputElement>) {
     <input
       {...props}
       className={`w-full rounded-md border border-border bg-surface px-3 py-2 text-sm text-text placeholder:text-text-muted outline-none focus:border-accent ${props.className ?? ''}`}
+    />
+  )
+}
+
+/**
+ * A native dropdown dressed like `Input`, in the compact size that sits in a
+ * card header beside other controls. Native rather than custom so keyboard
+ * use and screen readers come for free.
+ */
+export function Select(props: SelectHTMLAttributes<HTMLSelectElement>) {
+  return (
+    <select
+      {...props}
+      className={`rounded-md border border-border bg-surface px-2 py-1 text-xs text-text outline-none focus:border-accent ${props.className ?? ''}`}
     />
   )
 }

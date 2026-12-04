@@ -115,10 +115,18 @@ export default function ProgressOverview({
   papers,
   currentPaperId,
   onSelect,
+  controls,
 }: {
+  /** In the order to show them, which is also the order they are worked through. */
   papers: PaperListItem[]
   currentPaperId: number | null
   onSelect: (paperId: number) => void
+  /**
+   * Controls over which papers the grid shows and in what order, at the
+   * right of the header. Outside the fold button, and still there when the
+   * grid is folded, because they also decide where previous and next go.
+   */
+  controls?: ReactNode
 }) {
   const [collapsed, setCollapsed] = usePersistentState(COLLAPSED_KEY, false)
 
@@ -129,24 +137,27 @@ export default function ProgressOverview({
 
   return (
     <section aria-labelledby={HEADING_ID}>
-      <h2 id={HEADING_ID}>
-        <button
-          type="button"
-          onClick={() => setCollapsed((value) => !value)}
-          aria-expanded={!collapsed}
-          aria-controls={GRID_ID}
-          className="flex w-full flex-wrap items-center justify-between gap-x-4 gap-y-1 text-left"
-        >
-          <span className="flex items-center gap-1.5 text-text">
-            {collapsed ? <ChevronRight size={16} /> : <ChevronDown size={16} />}
-            <SectionHeading as="span">Review progress</SectionHeading>
-          </span>
-          <span className="text-xs font-normal text-text-muted">
-            {fullyTagged} of {papers.length} fully tagged
-            {percent !== null && <span className="ml-1.5 font-medium text-text">{percent}</span>}
-          </span>
-        </button>
-      </h2>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <h2 id={HEADING_ID} className="min-w-0 flex-1">
+          <button
+            type="button"
+            onClick={() => setCollapsed((value) => !value)}
+            aria-expanded={!collapsed}
+            aria-controls={GRID_ID}
+            className="flex w-full flex-wrap items-center justify-between gap-x-4 gap-y-1 text-left"
+          >
+            <span className="flex items-center gap-1.5 text-text">
+              {collapsed ? <ChevronRight size={16} /> : <ChevronDown size={16} />}
+              <SectionHeading as="span">Review progress</SectionHeading>
+            </span>
+            <span className="text-xs font-normal text-text-muted">
+              {fullyTagged} of {papers.length} fully tagged
+              {percent !== null && <span className="ml-1.5 font-medium text-text">{percent}</span>}
+            </span>
+          </button>
+        </h2>
+        {controls}
+      </div>
 
       <div id={GRID_ID} className={collapsed ? 'hidden' : 'mt-3'}>
       <div className="flex flex-wrap gap-1.5" role="list">
@@ -157,6 +168,8 @@ export default function ProgressOverview({
         const hasNotes = paper.notes.trim().length > 0
         const summary = [
           paper.title,
+          // Placing a tile in time, for when the grid runs by year.
+          paper.year !== null ? String(paper.year) : 'no year',
           `${paper.filled_field_count}/${paper.total_field_count} fields filled`,
           rated ? `rated ${paper.rating}/${trimScale(MAX_RATING)}` : null,
           hasNotes ? 'has notes' : null,
