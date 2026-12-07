@@ -27,6 +27,24 @@ export function usePaperGroups(projectId: number) {
   })
 }
 
+/**
+ * The ids of the papers whose abstract contains `text` -- asked of the
+ * server, which keeps abstracts searchable without case or accents, so they
+ * never have to travel with the list. Nothing is asked for a blank `text`.
+ *
+ * The previous answer stays while the next is fetched, so narrowing a search
+ * a letter at a time never flashes an empty list in between. Under the papers
+ * key, so papers added or removed refresh it.
+ */
+export function useAbstractSearch(projectId: number, text: string) {
+  return useQuery({
+    queryKey: ['projects', projectId, 'papers', 'search', text],
+    queryFn: () => papersApi.searchAbstracts(projectId, text),
+    enabled: text !== '',
+    placeholderData: keepPreviousData,
+  })
+}
+
 export function usePaper(projectId: number, paperId: number | null) {
   return useQuery({
     queryKey: ['projects', projectId, 'papers', paperId],

@@ -10,6 +10,7 @@ from app.models import Paper, TagAssignment, TagField, TagOption
 from app.schemas import PaperDetail, PaperListItem
 from app.services import highlights as highlights_service
 from app.services.dedup import ExistingPaperKey, normalize_doi, normalize_title
+from app.services.text_search import fold
 
 
 def existing_paper_keys(session: Session, project_id: int) -> list[ExistingPaperKey]:
@@ -158,6 +159,7 @@ def build_paper(
         project_id=project_id,
         title=title,
         abstract=abstract,
+        abstract_folded=fold(abstract) if abstract else None,
         doi=doi,
         doi_normalized=normalize_doi(doi),
         title_normalized=normalize_title(title),

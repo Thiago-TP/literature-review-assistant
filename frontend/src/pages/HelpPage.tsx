@@ -188,8 +188,9 @@ export default function HelpPage() {
               The choice is remembered for each review.
             </p>
             <p>
-              <strong>Filter</strong>, beside it, narrows the papers down by title, author or
-              journal (any part of them, ignoring case and accents), by a range of years within
+              <strong>Filter</strong>, beside it, narrows the papers down by title, abstract,
+              author or journal (any part of them, ignoring case and accents; abstracts are
+              searched once you pause typing), by a range of years within
               those the review's papers span, by whether they have a DOI, and by tags. A paper has
               to match everything you fill in. Tags from the same field mean any of them, from
               different fields all of them, and a tag includes its subtopics, so
