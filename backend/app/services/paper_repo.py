@@ -6,10 +6,11 @@ from __future__ import annotations
 from sqlmodel import Session, col, select
 
 from app.constants import ADHERENCE_FIELD, INSUFFICIENT_ADHERENCE
-from app.models import Paper, TagAssignment, TagField, TagOption
+from app.models import Paper, PaperGroupSetting, TagAssignment, TagField, TagOption
 from app.schemas import PaperDetail, PaperListItem
 from app.services import highlights as highlights_service
 from app.services.dedup import ExistingPaperKey, normalize_doi, normalize_title
+from app.services.paper_groups import GroupSetting
 from app.services.text_search import fold
 
 
@@ -188,3 +189,11 @@ def apply_tag_updates(session: Session, paper: Paper, tags: dict[int, list[int]]
             session.delete(assignment)
         for option_id in option_ids:
             session.add(TagAssignment(paper_id=paper.id, tag_option_id=option_id))
+
+
+def group_settings(session: Session, project_id: int) -> dict[str, GroupSetting]:
+    """The names and places the reviewer gave the review's paper groups, by key."""
+    rows = session.exec(
+        select(PaperGroupSetting).where(PaperGroupSetting.project_id == project_id)
+    ).all()
+    return {row.key: GroupSetting(alias=row.alias, position=row.position) for row in rows}

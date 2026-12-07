@@ -7,9 +7,11 @@ from sqlmodel import select
 
 from app.constants import REQUIRED_FIELDS
 from app.deps import SessionDep, get_project_or_404
-from app.models import Paper, Project, TagField, TagOption
+from app.models import Paper, PaperGroupSetting, Project, TagField, TagOption
 from app.schemas import (
     LastViewedUpdate,
+    PaperGroupAlias,
+    PaperGroupOrder,
     PaperGroupRead,
     ProjectCreate,
     ProjectRead,
@@ -18,7 +20,8 @@ from app.schemas import (
     ReviewPlanUpdate,
 )
 from app.services import review_plan, tag_repo
-from app.services.paper_groups import group_papers
+from app.services.paper_groups import PaperGroup, group_papers
+from app.services.paper_repo import group_settings
 
 router = APIRouter(prefix="/api/projects", tags=["projects"])
 
@@ -159,17 +162,71 @@ def list_paper_groups(project_id: int, session: SessionDep) -> list[PaperGroupRe
     progress file by file. Papers are listed by id, in the order they were
     added; the workspace puts them in its own order."""
     project = get_project_or_404(project_id, session)
-    papers = sorted(project.papers, key=lambda p: p.order_index)
-    return [
-        PaperGroupRead(
-            key=group.key,
-            label=group.label,
-            kind=group.kind,
-            imported_at=group.imported_at,
-            paper_ids=[p.id for p in group.papers],
+    return [_group_read(group) for group in _current_groups(session, project)]
+
+
+@router.patch("/{project_id}/paper-groups/{key}", response_model=list[PaperGroupRead])
+def name_paper_group(
+    project_id: int, key: str, payload: PaperGroupAlias, session: SessionDep
+) -> list[PaperGroupRead]:
+    """Give a group a name of the reviewer's own, or clear it with a blank
+    one. Only an alias: a spreadsheet's file name stays as it was imported."""
+    project = get_project_or_404(project_id, session)
+    if key not in {group.key for group in _current_groups(session, project)}:
+        raise HTTPException(status_code=404, detail=f"No group {key!r} in this review")
+    setting = _setting(session, project_id, key)
+    setting.alias = (payload.alias or "").strip() or None
+    session.add(setting)
+    session.commit()
+    return [_group_read(group) for group in _current_groups(session, project)]
+
+
+@router.put("/{project_id}/paper-groups/order", response_model=list[PaperGroupRead])
+def reorder_paper_groups(
+    project_id: int, payload: PaperGroupOrder, session: SessionDep
+) -> list[PaperGroupRead]:
+    """Put the review's groups in an order of the reviewer's own. Like fields
+    and tags, a new order is only accepted whole."""
+    project = get_project_or_404(project_id, session)
+    keys = [group.key for group in _current_groups(session, project)]
+    if not tag_repo.is_complete_order(payload.keys, keys):
+        raise HTTPException(
+            status_code=400,
+            detail="The new order has to list every group of the review exactly once",
         )
-        for group in group_papers(papers, project.import_batches)
-    ]
+    for position, key in enumerate(payload.keys):
+        setting = _setting(session, project_id, key)
+        setting.position = position
+        session.add(setting)
+    session.commit()
+    return [_group_read(group) for group in _current_groups(session, project)]
+
+
+def _current_groups(session, project: Project) -> list[PaperGroup]:
+    papers = sorted(project.papers, key=lambda p: p.order_index)
+    return group_papers(papers, project.import_batches, group_settings(session, project.id))
+
+
+def _setting(session, project_id: int, key: str) -> PaperGroupSetting:
+    """The group's settings row, made if it has none yet."""
+    existing = session.exec(
+        select(PaperGroupSetting).where(
+            PaperGroupSetting.project_id == project_id, PaperGroupSetting.key == key
+        )
+    ).first()
+    return existing or PaperGroupSetting(project_id=project_id, key=key)
+
+
+def _group_read(group: PaperGroup) -> PaperGroupRead:
+    return PaperGroupRead(
+        key=group.key,
+        label=group.label,
+        alias=group.alias,
+        default_label=group.default_label,
+        kind=group.kind,
+        imported_at=group.imported_at,
+        paper_ids=[p.id for p in group.papers],
+    )
 
 
 @router.get("/{project_id}/plan", response_model=ReviewPlanRead)

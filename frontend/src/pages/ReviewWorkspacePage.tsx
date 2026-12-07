@@ -16,6 +16,7 @@ import {
   usePaper,
   usePaperGroups,
   useAbstractSearch,
+  useGroupMutations,
   usePapers,
   usePrefetchAdjacentPapers,
   useHighlights,
@@ -50,7 +51,7 @@ import ThemeToggle from '../components/ThemeToggle'
 import HelpLink from '../components/HelpLink'
 import { usePersistentState } from '../hooks/usePersistentState'
 import { useDebouncedValue } from '../hooks/useDebouncedValue'
-import { ratingHint, scoreHint, scorePartsForPaper, trimScale } from '../format'
+import { groupHint, ratingHint, scoreHint, scorePartsForPaper, trimScale } from '../format'
 import { MAX_RATING } from '../constants'
 import { isPaperOrder, PAPER_ORDERS, sortPapers, type PaperOrder } from '../paperOrder'
 import { compileFilter, NO_FILTER, readFilter, type PaperFilter } from '../paperFilter'
@@ -71,6 +72,7 @@ export default function ReviewWorkspacePage() {
   // from exports already divided by theme. Offered once there is more than
   // one group to split into; remembered per review.
   const { data: paperGroups } = usePaperGroups(projectId)
+  const groupMutations = useGroupMutations(projectId)
   const [splitStored, setSplitByFile] = usePersistentState(`splitProgressByFile:${projectId}`, false)
   const canSplit = (paperGroups?.length ?? 0) > 1
   const split = splitStored && canSplit
@@ -412,16 +414,15 @@ export default function ReviewWorkspacePage() {
                   ? paperGroups?.map((group) => ({
                       key: group.key,
                       label: group.label,
-                      title:
-                        group.kind === 'file' && group.imported_at
-                          ? `Imported ${new Date(group.imported_at).toLocaleString()}`
-                          : group.kind === 'earlier'
-                            ? 'Which file these came from was not recorded when they were imported.'
-                            : 'Found by DOI or title, or typed in.',
+                      alias: group.alias,
+                      defaultLabel: group.default_label,
+                      title: groupHint(group),
                       ids: new Set(group.paper_ids),
                     }))
                   : undefined
               }
+              onRenameGroup={(key, alias) => groupMutations.nameGroup.mutate({ key, alias })}
+              onReorderGroups={(keys) => groupMutations.reorderGroups.mutate(keys)}
               controls={
                 <div className="flex flex-wrap items-center gap-3">
                   {/* Said out loud while a filter is on, folded panel or not,

@@ -1,26 +1,29 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 import { GripVertical } from 'lucide-react'
 
+/** What an item is known by: a field's or tag's id, or a paper group's key. */
+type ItemId = number | string
+
 /** Everything a drag needs, measured once when it starts. */
 type Drag = {
   pointerId: number
-  id: number
+  id: ItemId
   /** The order the items were in, as `itemsKey` gives it. */
   basis: string
   /** The other items, in their order when the drag began. */
-  others: number[]
-  heights: Map<number, number>
+  others: ItemId[]
+  heights: Map<ItemId, number>
   /** The list's top and the gap between items, in page coordinates. */
   listTop: number
   gap: number
   /** How far below the dragged item's top it was picked up. */
   grabOffset: number
   /** The order as it stands, for the drop. */
-  order: number[]
+  order: ItemId[]
 }
 
 /** The item ids as one string: the same order gives the same key. */
-const itemsKey = (items: { id: number }[]) => items.map((item) => item.id).join(',')
+const itemsKey = (items: { id: ItemId }[]) => items.map((item) => item.id).join(',')
 
 /**
  * A list whose items can be put in any order, by dragging a grip or, with the
@@ -38,7 +41,7 @@ const itemsKey = (items: { id: number }[]) => items.map((item) => item.id).join(
  * The new order is handed to `onReorder` on the drop and kept on screen until
  * `items` changes, which is what saving it does.
  */
-export default function Sortable<T extends { id: number }>({
+export default function Sortable<T extends { id: ItemId }>({
   items,
   label,
   onReorder,
@@ -49,17 +52,17 @@ export default function Sortable<T extends { id: number }>({
   items: T[]
   /** What an item is called, for its grip's accessible name. */
   label: (item: T) => string
-  onReorder: (ids: number[]) => void
+  onReorder: (ids: T['id'][]) => void
   className?: string
   gripSize?: number
   children: (item: T, grip: ReactNode, dragging: boolean) => ReactNode
 }) {
-  const itemRefs = useRef(new Map<number, HTMLElement>())
-  const gripRefs = useRef(new Map<number, HTMLButtonElement>())
+  const itemRefs = useRef(new Map<ItemId, HTMLElement>())
+  const gripRefs = useRef(new Map<ItemId, HTMLButtonElement>())
   const drag = useRef<Drag | null>(null)
-  const [draggingId, setDraggingId] = useState<number | null>(null)
-  const [preview, setPreview] = useState<{ order: number[]; basis: string } | null>(null)
-  const [refocus, setRefocus] = useState<number | null>(null)
+  const [draggingId, setDraggingId] = useState<ItemId | null>(null)
+  const [preview, setPreview] = useState<{ order: ItemId[]; basis: string } | null>(null)
+  const [refocus, setRefocus] = useState<ItemId | null>(null)
 
   // The order on screen is the preview while it is for the items as they
   // are. Once they change -- saved in the new order, or back in the old one
@@ -123,7 +126,8 @@ export default function Sortable<T extends { id: number }>({
       // Dropped on a list that changed under the drag: its order is stale.
       if (keep && moved && current.basis === latest.current.basis) {
         setPreview({ order: current.order, basis: current.basis })
-        latest.current.onReorder(current.order)
+        // Every id in the order came from `items`, so it is of their kind.
+        latest.current.onReorder(current.order as T['id'][])
       } else {
         setPreview(null)
       }
@@ -163,7 +167,7 @@ export default function Sortable<T extends { id: number }>({
     setRefocus(null)
   }, [refocus])
 
-  function startDrag(event: PointerEvent<HTMLButtonElement>, id: number) {
+  function startDrag(event: PointerEvent<HTMLButtonElement>, id: ItemId) {
     if (event.button !== 0 || drag.current) return
     event.preventDefault()
     const ids = items.map((item) => item.id)
@@ -183,7 +187,7 @@ export default function Sortable<T extends { id: number }>({
     setPreview({ order: ids, basis })
   }
 
-  function handleKeyDown(event: KeyboardEvent<HTMLButtonElement>, id: number) {
+  function handleKeyDown(event: KeyboardEvent<HTMLButtonElement>, id: ItemId) {
     if (drag.current) return
     const step = event.key === 'ArrowUp' ? -1 : event.key === 'ArrowDown' ? 1 : 0
     if (step === 0) return

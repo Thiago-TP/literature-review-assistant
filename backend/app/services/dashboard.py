@@ -9,6 +9,7 @@ from app.models import Paper, Project, TagField, TagOption
 from app.schemas import DashboardGroupRead, DashboardStats, TagDistributionEntry
 from app.services.paper_groups import group_papers
 from app.services.paper_repo import (
+    group_settings,
     insufficient_adherence_option_ids,
     is_insufficiently_adherent,
     option_id_to_field_id,
@@ -119,17 +120,20 @@ def compute_dashboard_stats(
 
 
 def compute_group_stats(session: Session, project_id: int) -> list[DashboardGroupRead]:
-    """The dashboard's summary for each group of papers: each spreadsheet,
-    then papers imported before files were recorded and those added one by
-    one, in the order the groups are shown."""
+    """The dashboard's summary for each group of papers -- each spreadsheet,
+    papers imported before files were recorded, those added one by one -- in
+    the order and under the names the workspace shows them."""
     project = session.get(Project, project_id)
     papers = sorted(project.papers, key=lambda p: p.order_index)
+    settings = group_settings(session, project_id)
     return [
         DashboardGroupRead(
             key=group.key,
             label=group.label,
+            alias=group.alias,
+            default_label=group.default_label,
             kind=group.kind,
             stats=compute_dashboard_stats(session, project_id, group.papers),
         )
-        for group in group_papers(papers, project.import_batches)
+        for group in group_papers(papers, project.import_batches, settings)
     ]

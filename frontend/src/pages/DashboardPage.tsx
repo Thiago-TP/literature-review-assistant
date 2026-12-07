@@ -20,6 +20,7 @@ import ThemeToggle from '../components/ThemeToggle'
 import HelpLink from '../components/HelpLink'
 import {
   FULLY_TAGGED_HINT,
+  groupHint,
   percentLabel,
   ratingHint,
   scoreHint,
@@ -268,7 +269,10 @@ export default function DashboardPage() {
               groupStats ? (
                 groupStats.map((group) => (
                   <section key={group.key} className="flex flex-col gap-6">
-                    <h2 className="border-b border-border pb-2 font-serif text-xl text-text">
+                    <h2
+                      className="border-b border-border pb-2 font-serif text-xl text-text"
+                      title={groupHint(group)}
+                    >
                       {group.label}
                       <span className="ml-2 font-sans text-sm text-text-muted">
                         {group.stats.total_papers}{' '}

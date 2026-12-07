@@ -1,7 +1,7 @@
 from datetime import UTC, datetime
 
 from app.models import ImportBatch, Paper, PaperSource
-from app.services.paper_groups import group_papers
+from app.services.paper_groups import GroupSetting, group_papers
 
 
 def _paper(paper_id, source, batch_id=None):
@@ -58,3 +58,44 @@ def test_two_files_with_the_same_name_stay_two_groups():
         _paper(2, PaperSource.XLSX_IMPORT, batch_id=20),
     ]
     assert [g.key for g in group_papers(papers, batches)] == ["file:10", "file:20"]
+
+
+def test_aliases_name_groups_without_touching_their_own_names():
+    batches = [_batch(10, "1a-crude.csv", day=1)]
+    papers = [_paper(1, PaperSource.XLSX_IMPORT), _paper(2, PaperSource.XLSX_IMPORT, batch_id=10)]
+    settings = {
+        "earlier": GroupSetting(alias="Distillation"),
+        "file:10": GroupSetting(alias="Crude"),
+    }
+
+    groups = group_papers(papers, batches, settings)
+
+    assert [(g.label, g.default_label, g.alias) for g in groups] == [
+        ("Distillation", "Imported before files were recorded", "Distillation"),
+        ("Crude", "1a-crude.csv", "Crude"),
+    ]
+    assert batches[0].file_name == "1a-crude.csv"
+
+
+def test_a_chosen_order_comes_first_and_unplaced_groups_follow_in_the_default_order():
+    batches = [_batch(10, "a.csv", day=1), _batch(20, "b.csv", day=2), _batch(30, "c.csv", day=3)]
+    papers = [
+        _paper(1, PaperSource.XLSX_IMPORT),
+        _paper(2, PaperSource.XLSX_IMPORT, batch_id=10),
+        _paper(3, PaperSource.XLSX_IMPORT, batch_id=20),
+        _paper(4, PaperSource.MANUAL),
+        _paper(5, PaperSource.XLSX_IMPORT, batch_id=30),  # imported after the order was set
+    ]
+    settings = {
+        "single": GroupSetting(position=0),
+        "file:20": GroupSetting(position=1),
+        "earlier": GroupSetting(position=2),
+        "file:10": GroupSetting(position=3),
+    }
+    assert [g.key for g in group_papers(papers, batches, settings)] == [
+        "single",
+        "file:20",
+        "earlier",
+        "file:10",
+        "file:30",
+    ]
