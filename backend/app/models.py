@@ -98,6 +98,11 @@ class Paper(SQLModel, table=True):
     project_id: int = Field(foreign_key="project.id", ondelete="CASCADE", index=True)
     title: str
     abstract: str | None = None
+    # The abstract without case or accents (services/text_search.fold), kept
+    # so that searching abstracts is a substring test in SQLite rather than
+    # folding every abstract of the review on every search. Written with the
+    # paper; abstracts are never edited afterwards, so it cannot go stale.
+    abstract_folded: str | None = None
     doi: str | None = None
     doi_normalized: str | None = Field(default=None, index=True)
     title_normalized: str = Field(index=True)

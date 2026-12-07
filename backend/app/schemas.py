@@ -167,6 +167,12 @@ class PaperListItem(BaseModel):
     import_batch_id: int | None
 
 
+class PaperSearchResult(BaseModel):
+    """The papers whose abstract contains the searched text."""
+
+    paper_ids: list[int]
+
+
 class HighlightRead(BaseModel):
     id: str
     field: Literal["title", "abstract"]

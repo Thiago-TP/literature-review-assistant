@@ -28,6 +28,7 @@ export default function PaperFilterPanel({
   fields,
   chosenTags,
   years,
+  abstractStatus = 'idle',
 }: {
   filter: PaperFilter
   onChange: (filter: PaperFilter) => void
@@ -36,6 +37,8 @@ export default function PaperFilterPanel({
   chosenTags: TagChoice[]
   /** What the year boxes are held to; null when no paper has a year. */
   years: YearBounds | null
+  /** How the abstract search behind the box is doing, shown beside its label. */
+  abstractStatus?: 'idle' | 'searching' | 'failed'
 }) {
   const set = (change: Partial<PaperFilter>) => onChange({ ...filter, ...change })
   const chosen = new Set(chosenTags.map((tag) => tag.id))
@@ -48,10 +51,30 @@ export default function PaperFilterPanel({
 
   return (
     <div className="mt-3 flex flex-col gap-3 rounded-md bg-field-tagged p-3">
-      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
         <label className="flex flex-col gap-1 text-xs text-text-muted">
           Title contains
           <Input compact value={filter.title} onChange={(e) => set({ title: e.target.value })} />
+        </label>
+        <label className="flex flex-col gap-1 text-xs text-text-muted">
+          {/* One line, so a status never pushes this box below its neighbours. */}
+          <span className="flex items-baseline justify-between gap-2 whitespace-nowrap">
+            <span className="truncate">Abstract contains</span>
+            {abstractStatus === 'searching' && <span className="shrink-0 italic">searching…</span>}
+            {abstractStatus === 'failed' && (
+              <span
+                className="shrink-0 text-danger"
+                title="The search did not go through, so the abstract is not being used to filter. It is tried again as you type."
+              >
+                search failed
+              </span>
+            )}
+          </span>
+          <Input
+            compact
+            value={filter.abstract}
+            onChange={(e) => set({ abstract: e.target.value })}
+          />
         </label>
         <label className="flex flex-col gap-1 text-xs text-text-muted">
           Author contains

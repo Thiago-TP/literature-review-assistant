@@ -21,6 +21,11 @@ export interface PaperCreatePayload {
 }
 
 export const papersApi = {
+  /** The papers whose abstract contains `text`, ignoring case and accents. */
+  searchAbstracts: (projectId: number, text: string) =>
+    api.get<{ paper_ids: number[] }>(
+      `/projects/${projectId}/papers/search?abstract=${encodeURIComponent(text)}`
+    ),
   /** The review's papers by the spreadsheet each came from. */
   groups: (projectId: number) => api.get<PaperGroup[]>(`/projects/${projectId}/paper-groups`),
   list: (projectId: number) => api.get<PaperListItem[]>(`/projects/${projectId}/papers`),

@@ -16,6 +16,8 @@ export const DOI_FILTERS: { value: DoiFilter; label: string }[] = [
  */
 export type PaperFilter = {
   title: string
+  /** Searched on the server; see `compileFilter`'s `abstractMatches`. */
+  abstract: string
   author: string
   journal: string
   yearFrom: number | null
@@ -26,6 +28,7 @@ export type PaperFilter = {
 
 export const NO_FILTER: PaperFilter = {
   title: '',
+  abstract: '',
   author: '',
   journal: '',
   yearFrom: null,
@@ -41,6 +44,7 @@ export function readFilter(value: unknown): PaperFilter {
   const year = (x: unknown) => (typeof x === 'number' && Number.isInteger(x) ? x : null)
   return {
     title: text(stored.title),
+    abstract: text(stored.abstract),
     author: text(stored.author),
     journal: text(stored.journal),
     yearFrom: year(stored.yearFrom),
@@ -96,8 +100,18 @@ function withSubtopics(option: TagOption): number[] {
  * either domain, while a domain and an adherence level means both. A tag also
  * stands for its subtopics, so choosing Medicine finds a paper tagged only
  * Oncology beneath it.
+ *
+ * Abstracts are not in the list, so their text is searched on the server and
+ * `abstractMatches` is its answer: the papers whose abstract contains it.
+ * Until the first answer for a search arrives it is null, and the abstract is
+ * not held against any paper yet -- the list narrows when the answer comes,
+ * rather than emptying while it is on its way.
  */
-export function compileFilter(filter: PaperFilter, fields: TagField[]) {
+export function compileFilter(
+  filter: PaperFilter,
+  fields: TagField[],
+  abstractMatches: Set<number> | null = null
+) {
   const options = new Map<number, { option: TagOption; fieldId: number }>()
   for (const field of fields) {
     const walk = (list: TagOption[]) => {
@@ -119,19 +133,21 @@ export function compileFilter(filter: PaperFilter, fields: TagField[]) {
   }
 
   const title = fold(filter.title)
+  const abstract = filter.abstract.trim() !== ''
   const author = fold(filter.author)
   const journal = fold(filter.journal)
   const { yearFrom, yearTo } = filter
   const yearSet = yearFrom !== null || yearTo !== null
   const { doi } = filter
   const active =
-    [title, author, journal].filter(Boolean).length +
+    [title, abstract, author, journal].filter(Boolean).length +
     (yearSet ? 1 : 0) +
     (doi !== 'any' ? 1 : 0) +
     tags.length
 
   function matches(paper: PaperListItem): boolean {
     if (title && !fold(paper.title).includes(title)) return false
+    if (abstract && abstractMatches && !abstractMatches.has(paper.id)) return false
     if (author && !fold(paper.authors ?? '').includes(author)) return false
     if (journal && !fold(paper.source_title ?? '').includes(journal)) return false
     if (yearSet) {
