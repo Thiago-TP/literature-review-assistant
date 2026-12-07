@@ -522,3 +522,48 @@ def test_imported_abstracts_are_searchable(client, project):
         if "Widget" in p["title"]
     ]
     assert _search(client, project["id"], "OPTIMIZING WIDGETS").json()["paper_ids"] == widget_ids
+
+
+def test_listing_and_summarising_papers_takes_the_same_queries_for_any_number(
+    client, project, session
+):
+    """The paper list and the dashboards read every paper's tags. Read lazily,
+    a paper at a time, that was a query per paper -- 5,000 for a review of
+    5,000 papers, on a list fetched again after every tag. Batched, the count
+    stays put however many papers there are."""
+    from sqlalchemy import event
+
+    base = f"/api/projects/{project['id']}"
+    fields = client.get(f"{base}/fields").json()
+    tags = [fields[0]["options"][0]["id"], fields[1]["options"][0]["id"]]
+
+    def add_tagged_papers(count, start):
+        for i in range(start, start + count):
+            paper = client.post(f"{base}/papers", json={"title": f"Paper {i}"}).json()["paper"]
+            for tag in tags:
+                client.post(f"{base}/papers/{paper['id']}/tags/{tag}")
+
+    def queries_for(url):
+        # Nothing cached from the requests that set the papers up: every
+        # attribute has to come from the database, as in a fresh request.
+        session.expire_all()
+        count = 0
+
+        def counted(*_args):
+            nonlocal count
+            count += 1
+
+        engine = session.get_bind()
+        event.listen(engine, "before_cursor_execute", counted)
+        try:
+            assert client.get(url).status_code == 200
+        finally:
+            event.remove(engine, "before_cursor_execute", counted)
+        return count
+
+    urls = [f"{base}/papers", f"{base}/dashboard", f"{base}/dashboard/groups"]
+    add_tagged_papers(3, 0)
+    with_three = [queries_for(url) for url in urls]
+    add_tagged_papers(27, 3)
+    with_thirty = [queries_for(url) for url in urls]
+    assert with_thirty == with_three

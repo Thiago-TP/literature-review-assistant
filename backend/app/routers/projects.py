@@ -3,6 +3,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 
 from fastapi import APIRouter, HTTPException
+from sqlalchemy.orm import load_only
 from sqlmodel import select
 
 from app.constants import REQUIRED_FIELDS
@@ -203,7 +204,16 @@ def reorder_paper_groups(
 
 
 def _current_groups(session, project: Project) -> list[PaperGroup]:
-    papers = sorted(project.papers, key=lambda p: p.order_index)
+    # Only what grouping reads. These groups are fetched again along with the
+    # paper list after every tag, rating and note, and loading whole papers
+    # -- abstracts, imported spreadsheet rows -- to read three columns cost
+    # more than the grouping itself.
+    papers = session.exec(
+        select(Paper)
+        .where(Paper.project_id == project.id)
+        .order_by(Paper.order_index)
+        .options(load_only(Paper.id, Paper.source, Paper.import_batch_id))
+    ).all()
     return group_papers(papers, project.import_batches, group_settings(session, project.id))
 
 

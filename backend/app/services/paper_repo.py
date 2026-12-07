@@ -3,6 +3,7 @@ lookup routers so dedup + serialization logic lives in exactly one place."""
 
 from __future__ import annotations
 
+from sqlalchemy.orm import defer, selectinload
 from sqlmodel import Session, col, select
 
 from app.constants import ADHERENCE_FIELD, INSUFFICIENT_ADHERENCE
@@ -71,6 +72,35 @@ def insufficient_adherence_option_ids(session: Session, project_id: int) -> set[
 def is_insufficiently_adherent(paper: Paper, insufficient_option_ids: set[int]) -> bool:
     """Whether the paper carries one of `insufficient_adherence_option_ids`."""
     return any(a.tag_option_id in insufficient_option_ids for a in paper.tag_assignments)
+
+
+def load_papers_for_listing(session: Session, project_id: int) -> list[Paper]:
+    """The review's papers, in the order they were added, ready to be listed
+    or summarised -- the paper list, the dashboard.
+
+    Their tag assignments, and the tags those point at (for the score), come
+    in two more queries for the whole review. Read lazily instead, as the
+    `papers` relationship would, they cost a query per paper: 5,000 queries
+    and well over a second for a review of 5,000 papers, on a list the
+    workspace fetches again after every tag, rating and note.
+
+    The columns neither shows -- the abstract and its folded copy, the
+    spreadsheet row as imported, the highlights -- are left in the database.
+    """
+    return list(
+        session.exec(
+            select(Paper)
+            .where(Paper.project_id == project_id)
+            .order_by(Paper.order_index)
+            .options(
+                selectinload(Paper.tag_assignments).selectinload(TagAssignment.tag_option),
+                defer(Paper.abstract),
+                defer(Paper.abstract_folded),
+                defer(Paper.raw_metadata),
+                defer(Paper.highlights),
+            )
+        ).all()
+    )
 
 
 def paper_score(paper: Paper) -> float:
