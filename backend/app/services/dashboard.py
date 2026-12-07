@@ -9,8 +9,10 @@ from app.models import Paper, Project, TagField, TagOption
 from app.schemas import DashboardGroupRead, DashboardStats, TagDistributionEntry
 from app.services.paper_groups import group_papers
 from app.services.paper_repo import (
+    group_settings,
     insufficient_adherence_option_ids,
     is_insufficiently_adherent,
+    load_papers_for_listing,
     option_id_to_field_id,
     paper_score,
     paper_to_list_item,
@@ -27,16 +29,24 @@ def _option_path(option: TagOption) -> str:
 
 
 def compute_dashboard_stats(
-    session: Session, project_id: int, papers: list[Paper] | None = None
+    session: Session,
+    project_id: int,
+    papers: list[Paper] | None = None,
+    review_papers: list[Paper] | None = None,
 ) -> DashboardStats:
     """The dashboard's summary of the review, or of `papers` -- some of its
     papers, one spreadsheet's say -- when given. The best score, which the
     average score is read against, is always the whole review's, so that
-    groups summarised one by one are on one scale."""
-    project = session.get(Project, project_id)
+    groups summarised one by one are on one scale.
+
+    `review_papers` is the whole review as `load_papers_for_listing` gives
+    it, for a caller summarising several groups to load it once; `papers`
+    should come from it too, or the tags are read a paper at a time."""
+    if review_papers is None:
+        review_papers = load_papers_for_listing(session, project_id)
     if papers is None:
-        papers = project.papers
-    review_scores = [paper_score(p) for p in project.papers]
+        papers = review_papers
+    review_scores = [paper_score(p) for p in review_papers]
 
     total_field_count = len(
         session.exec(select(TagField.id).where(TagField.project_id == project_id)).all()
@@ -119,17 +129,20 @@ def compute_dashboard_stats(
 
 
 def compute_group_stats(session: Session, project_id: int) -> list[DashboardGroupRead]:
-    """The dashboard's summary for each group of papers: each spreadsheet,
-    then papers imported before files were recorded and those added one by
-    one, in the order the groups are shown."""
+    """The dashboard's summary for each group of papers -- each spreadsheet,
+    papers imported before files were recorded, those added one by one -- in
+    the order and under the names the workspace shows them."""
     project = session.get(Project, project_id)
-    papers = sorted(project.papers, key=lambda p: p.order_index)
+    papers = load_papers_for_listing(session, project_id)
+    settings = group_settings(session, project_id)
     return [
         DashboardGroupRead(
             key=group.key,
             label=group.label,
+            alias=group.alias,
+            default_label=group.default_label,
             kind=group.kind,
-            stats=compute_dashboard_stats(session, project_id, group.papers),
+            stats=compute_dashboard_stats(session, project_id, group.papers, papers),
         )
-        for group in group_papers(papers, project.import_batches)
+        for group in group_papers(papers, project.import_batches, settings)
     ]

@@ -1,8 +1,9 @@
-import { type ReactNode } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import { Check, ChevronDown, ChevronRight, Pencil, Star } from 'lucide-react'
 import type { PaperListItem } from '../types'
 import { FULLY_TAGGED_HINT, percentLabel, trimScale } from '../format'
 import { MAX_RATING } from '../constants'
+import Sortable from './Sortable'
 import { SectionHeading } from './ui'
 
 const HEADING_ID = 'review-progress-heading'
@@ -151,6 +152,8 @@ export default function ProgressOverview({
   outsideFilterId = null,
   filtered = false,
   groups,
+  onRenameGroup,
+  onReorderGroups,
 }: {
   /** In the order to show them, which is also the order they are worked through. */
   papers: PaperListItem[]
@@ -184,8 +187,23 @@ export default function ProgressOverview({
    * order given -- which `papers` should already follow, so the sections
    * read in the order previous and next walk them.
    */
-  groups?: { key: string; label: string; title?: string; ids: Set<number> }[]
+  groups?: {
+    key: string
+    label: string
+    /** The reviewer's name for it, if any; `defaultLabel` is its own. */
+    alias?: string | null
+    defaultLabel?: string
+    title?: string
+    ids: Set<number>
+  }[]
+  /** Names a group; a blank `alias` goes back to its own name. */
+  onRenameGroup?: (key: string, alias: string) => void
+  /** Every group's key, in the order the reviewer dragged them into. */
+  onReorderGroups?: (keys: string[]) => void
 }) {
+  const [renaming, setRenaming] = useState<string | null>(null)
+  // Escape cancels the box; this stops the blur that may follow from saving.
+  const renameCancelled = useRef(false)
   // Out of the papers still in the review, as on the dashboard: one tagged
   // Insufficient has no more tags to collect, so it is in neither number.
   const tallyOf = (list: PaperListItem[]) => {
@@ -205,15 +223,111 @@ export default function ProgressOverview({
   // Each group's papers in the order given. A group the filter has emptied
   // is left out; a paper in no group (one added a moment ago, before the
   // groups caught up) goes in a section of its own rather than vanish.
-  type Section = { key: string; label: string; title?: string; papers: PaperListItem[] }
+  type Section = {
+    id: string
+    key: string
+    label: string
+    alias?: string | null
+    defaultLabel?: string
+    title?: string
+    papers: PaperListItem[]
+  }
   let sections: Section[] | undefined
+  let rest: Section | undefined
   if (groups) {
     sections = groups
-      .map((group) => ({ ...group, papers: papers.filter((p) => group.ids.has(p.id)) }))
+      .map((group) => ({
+        ...group,
+        id: group.key,
+        papers: papers.filter((p) => group.ids.has(p.id)),
+      }))
       .filter((section) => section.papers.length > 0)
     const grouped = new Set(groups.flatMap((group) => [...group.ids]))
-    const rest = papers.filter((p) => !grouped.has(p.id))
-    if (rest.length > 0) sections.push({ key: 'rest', label: 'Just added', papers: rest })
+    const ungrouped = papers.filter((p) => !grouped.has(p.id))
+    if (ungrouped.length > 0) rest = { id: 'rest', key: 'rest', label: 'Just added', papers: ungrouped }
+  }
+
+  // The sections shown can be fewer than the review's groups -- the filter
+  // hides the ones it empties -- but a new order has to name them all. The
+  // shown ones take their new order in the places they held; the hidden ones
+  // keep theirs.
+  function reorderShown(shownKeys: string[]) {
+    if (!groups || !onReorderGroups) return
+    const moved = new Set(shownKeys)
+    let next = 0
+    onReorderGroups(groups.map((group) => (moved.has(group.key) ? shownKeys[next++] : group.key)))
+  }
+
+  function finishRename(section: Section, value: string) {
+    setRenaming(null)
+    if (renameCancelled.current) {
+      renameCancelled.current = false
+      return
+    }
+    if (value.trim() !== (section.alias ?? '')) onRenameGroup?.(section.key, value)
+  }
+
+  function renderSection(section: Section, grip: ReactNode, dragging: boolean) {
+    const tally = tallyOf(section.papers)
+    const canRename = onRenameGroup && section !== rest
+    return (
+      // Held, a section is ringed in the accent colour, as a dragged field is.
+      <div
+        className={
+          dragging ? 'rounded-md ring-2 ring-accent ring-offset-4 ring-offset-[var(--color-surface)]' : undefined
+        }
+      >
+        <div className="mb-1.5 flex items-center justify-between gap-3 text-xs">
+          <span className="flex min-w-0 items-center gap-1.5">
+            {grip}
+            {renaming === section.key ? (
+              <input
+                autoFocus
+                aria-label={`Name for ${section.defaultLabel ?? section.label}`}
+                defaultValue={section.alias ?? ''}
+                placeholder={section.defaultLabel}
+                onFocus={(e) => e.currentTarget.select()}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') e.currentTarget.blur()
+                  if (e.key === 'Escape') {
+                    renameCancelled.current = true
+                    e.currentTarget.blur()
+                  }
+                }}
+                onBlur={(e) => finishRename(section, e.currentTarget.value)}
+                className="w-72 max-w-full rounded border border-accent bg-surface px-1.5 py-0.5 text-xs font-medium text-text outline-none"
+              />
+            ) : (
+              <>
+                <span className="min-w-0 truncate font-medium text-text" title={section.title}>
+                  {section.label}
+                </span>
+                {canRename && (
+                  <button
+                    type="button"
+                    aria-label={`Name ${section.label}`}
+                    title="Give this group a name of your own. Its file name stays, on hover."
+                    onClick={() => setRenaming(section.key)}
+                    className="shrink-0 text-text-muted hover:text-accent"
+                  >
+                    <Pencil size={11} />
+                  </button>
+                )}
+              </>
+            )}
+          </span>
+          <span className="shrink-0 text-text-muted" title={FULLY_TAGGED_HINT}>
+            {tally.fullyTagged} of {tally.inReview} fully tagged
+            {tally.percent !== null && (
+              <span className="ml-1.5 font-medium text-text">{tally.percent}</span>
+            )}
+          </span>
+        </div>
+        <div className="flex flex-wrap gap-1.5" role="list" aria-label={section.label}>
+          {section.papers.map(renderTile)}
+        </div>
+      </div>
+    )
   }
 
   /** One paper's tile: its progress as colour, its rating and notes as corner badges. */
@@ -330,27 +444,22 @@ export default function ProgressOverview({
       )}
       {sections ? (
         <div className="flex flex-col gap-4">
-          {sections.map((section) => {
-            const tally = tallyOf(section.papers)
-            return (
-              <div key={section.key}>
-                <div className="mb-1.5 flex items-baseline justify-between gap-3 text-xs">
-                  <span className="min-w-0 truncate font-medium text-text" title={section.title}>
-                    {section.label}
-                  </span>
-                  <span className="shrink-0 text-text-muted" title={FULLY_TAGGED_HINT}>
-                    {tally.fullyTagged} of {tally.inReview} fully tagged
-                    {tally.percent !== null && (
-                      <span className="ml-1.5 font-medium text-text">{tally.percent}</span>
-                    )}
-                  </span>
-                </div>
-                <div className="flex flex-wrap gap-1.5" role="list" aria-label={section.label}>
-                  {section.papers.map(renderTile)}
-                </div>
-              </div>
-            )
-          })}
+          {onReorderGroups ? (
+            <Sortable
+              items={sections}
+              label={(section) => section.label}
+              gripSize={13}
+              onReorder={reorderShown}
+              className="flex flex-col gap-4"
+            >
+              {(section, grip, dragging) => renderSection(section, grip, dragging)}
+            </Sortable>
+          ) : (
+            sections.map((section) => (
+              <div key={section.key}>{renderSection(section, null, false)}</div>
+            ))
+          )}
+          {rest && renderSection(rest, null, false)}
         </div>
       ) : (
         <div className="flex flex-wrap gap-1.5" role="list">

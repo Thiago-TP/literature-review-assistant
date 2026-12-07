@@ -188,10 +188,12 @@ export default function HelpPage() {
               The choice is remembered for each review.
             </p>
             <p>
-              <strong>Filter</strong>, beside it, narrows the papers down by title, author or
-              journal (any part of them, ignoring case and accents), by a range of years within
-              those the review's papers span, and by tags. A paper has to match everything you fill in. Tags from the same field mean any
-              of them, from different fields all of them, and a tag includes its subtopics, so
+              <strong>Filter</strong>, beside it, narrows the papers down by title, abstract,
+              author or journal (any part of them, ignoring case and accents; abstracts are
+              searched once you pause typing), by a range of years within
+              those the review's papers span, by whether they have a DOI, and by tags. A paper has
+              to match everything you fill in. Tags from the same field mean any of them, from
+              different fields all of them, and a tag includes its subtopics, so
               filtering by Medicine finds a paper tagged only Oncology under it. While a filter is
               on, the tiles and the arrows go through the matching papers only, and the heading
               says how many of the review that is. If you tag the open paper out of the filter it
@@ -208,7 +210,12 @@ export default function HelpPage() {
               with its own count of fully tagged papers, and the arrows go through one file's
               papers before moving to the next. Papers added one by one have a section of their
               own, and so do papers imported before files were recorded, since which file those
-              came from is not known. Turn it off to see the review as one again.
+              came from is not known. Turn it off to see the review as one again. The pencil
+              beside a section's name gives it a name of your own (a theme, say), while hovering
+              it still shows the file it came from; clear the name to go back to the file's. Drag
+              a section by the grip on its left, or focus the grip and use the up and down arrow
+              keys, to put the sections in your own order, which the arrows and the dashboard
+              then follow too.
             </p>
             <p>
               <strong>Highlighting.</strong> Press <strong>Highlight</strong> above the title to

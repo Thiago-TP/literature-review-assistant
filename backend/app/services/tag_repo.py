@@ -7,7 +7,7 @@ and tag tree without one router importing another. The sibling of
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Sequence
+from collections.abc import Hashable, Iterable, Sequence
 
 from app.models import TagField, TagOption
 from app.schemas import TagFieldRead, TagOptionRead
@@ -31,9 +31,11 @@ def build_option_tree(
     ]
 
 
-def is_complete_order(ordered_ids: Sequence[int], existing_ids: Iterable[int]) -> bool:
+def is_complete_order[Key: Hashable](
+    ordered_ids: Sequence[Key], existing_ids: Iterable[Key]
+) -> bool:
     """Whether `ordered_ids` names every one of `existing_ids` exactly once,
-    and nothing else.
+    and nothing else. Ids of fields and tags; also the keys of paper groups.
 
     A new order is only accepted whole. One sent from a page that has not
     seen the latest field or tag added -- or that still lists one since

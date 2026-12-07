@@ -464,3 +464,106 @@ def test_an_invalid_highlight_is_rejected(client, project):
     )
     # Never existed.
     assert client.delete(f"{base}/highlights/nope").status_code == 404
+
+
+def _search(client, project_id, text):
+    return client.get(f"/api/projects/{project_id}/papers/search", params={"abstract": text})
+
+
+def test_abstract_search_ignores_case_and_accents_on_both_sides(client, project):
+    base = f"/api/projects/{project['id']}/papers"
+
+    def add(title, abstract):
+        return client.post(base, json={"title": title, "abstract": abstract}).json()["paper"]["id"]
+
+    accented = add("A", "Screening as Müller et al. proposed, café-side.")
+    plain = add("B", "A NAIVE BAYES classifier for title screening.")
+    add("C", "Nothing relevant here.")
+    add("D", None)  # no abstract: never matched
+
+    def found(text):
+        return _search(client, project["id"], text).json()["paper_ids"]
+
+    assert found("muller") == [accented]
+    assert found("MÜLLER") == [accented]
+    assert found("cafe") == [accented]
+    assert found("naïve") == [plain]
+    assert found("Screening") == [accented, plain]  # in the order they were added
+    assert found("  bayes classifier  ") == [plain]  # outer spaces dropped, inner kept
+    assert found("zzzz") == []
+
+
+def test_abstract_search_stays_within_its_review(client, project):
+    other = client.post("/api/projects", json={"name": "Other"}).json()
+    client.post(f"/api/projects/{other['id']}/papers", json={"title": "X", "abstract": "screening"})
+    assert _search(client, project["id"], "screening").json()["paper_ids"] == []
+
+
+def test_abstract_search_refuses_blank_text(client, project):
+    assert _search(client, project["id"], "").status_code == 422
+    assert _search(client, project["id"], "   ").status_code == 400
+
+
+def test_imported_abstracts_are_searchable(client, project):
+    from tests.conftest import SAMPLE_CSV_PATH
+
+    with SAMPLE_CSV_PATH.open("rb") as f:
+        preview = client.post(
+            f"/api/projects/{project['id']}/import/preview",
+            files={"file": ("s.csv", f, "text/csv")},
+        ).json()
+    client.post(
+        f"/api/projects/{project['id']}/import/commit",
+        json={"rows": preview["rows"], "actions": {r["row_index"]: "add" for r in preview["rows"]}},
+    )
+    widget_ids = [
+        p["id"]
+        for p in client.get(f"/api/projects/{project['id']}/papers").json()
+        if "Widget" in p["title"]
+    ]
+    assert _search(client, project["id"], "OPTIMIZING WIDGETS").json()["paper_ids"] == widget_ids
+
+
+def test_listing_and_summarising_papers_takes_the_same_queries_for_any_number(
+    client, project, session
+):
+    """The paper list and the dashboards read every paper's tags. Read lazily,
+    a paper at a time, that was a query per paper -- 5,000 for a review of
+    5,000 papers, on a list fetched again after every tag. Batched, the count
+    stays put however many papers there are."""
+    from sqlalchemy import event
+
+    base = f"/api/projects/{project['id']}"
+    fields = client.get(f"{base}/fields").json()
+    tags = [fields[0]["options"][0]["id"], fields[1]["options"][0]["id"]]
+
+    def add_tagged_papers(count, start):
+        for i in range(start, start + count):
+            paper = client.post(f"{base}/papers", json={"title": f"Paper {i}"}).json()["paper"]
+            for tag in tags:
+                client.post(f"{base}/papers/{paper['id']}/tags/{tag}")
+
+    def queries_for(url):
+        # Nothing cached from the requests that set the papers up: every
+        # attribute has to come from the database, as in a fresh request.
+        session.expire_all()
+        count = 0
+
+        def counted(*_args):
+            nonlocal count
+            count += 1
+
+        engine = session.get_bind()
+        event.listen(engine, "before_cursor_execute", counted)
+        try:
+            assert client.get(url).status_code == 200
+        finally:
+            event.remove(engine, "before_cursor_execute", counted)
+        return count
+
+    urls = [f"{base}/papers", f"{base}/dashboard", f"{base}/dashboard/groups"]
+    add_tagged_papers(3, 0)
+    with_three = [queries_for(url) for url in urls]
+    add_tagged_papers(27, 3)
+    with_thirty = [queries_for(url) for url in urls]
+    assert with_thirty == with_three

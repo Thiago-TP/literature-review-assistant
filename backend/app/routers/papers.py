@@ -1,11 +1,12 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Query
+from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import select
 
 from app.deps import SessionDep, get_paper_or_404, get_project_or_404
-from app.models import TagAssignment, TagField
+from app.models import Paper, TagAssignment, TagField
 from app.schemas import (
     DuplicateInfo,
     HighlightCreate,
@@ -13,6 +14,7 @@ from app.schemas import (
     PaperCreateResult,
     PaperDetail,
     PaperListItem,
+    PaperSearchResult,
     PaperUpdate,
     RatingUpdate,
 )
@@ -23,25 +25,52 @@ from app.services.paper_repo import (
     build_paper,
     existing_paper_keys,
     insufficient_adherence_option_ids,
+    load_papers_for_listing,
     next_order_index,
     option_id_to_field_id,
     paper_to_detail,
     paper_to_list_item,
 )
+from app.services.text_search import fold
 
 router = APIRouter(prefix="/api/projects/{project_id}/papers", tags=["papers"])
 
 
 @router.get("", response_model=list[PaperListItem])
 def list_papers(project_id: int, session: SessionDep) -> list[PaperListItem]:
-    project = get_project_or_404(project_id, session)
+    get_project_or_404(project_id, session)
     total_field_count = len(
         session.exec(select(TagField.id).where(TagField.project_id == project_id)).all()
     )
     option_to_field = option_id_to_field_id(session, project_id)
     insufficient = insufficient_adherence_option_ids(session, project_id)
-    papers = sorted(project.papers, key=lambda p: p.order_index)
+    papers = load_papers_for_listing(session, project_id)
     return [paper_to_list_item(p, option_to_field, total_field_count, insufficient) for p in papers]
+
+
+@router.get("/search", response_model=PaperSearchResult)
+def search_papers(
+    project_id: int,
+    session: SessionDep,
+    abstract: str = Query(min_length=1, description="Text the abstract has to contain"),
+) -> PaperSearchResult:
+    """The papers whose abstract contains `abstract`, ignoring case and
+    accents. Answers with ids only: the workspace filters the list it already
+    has, and abstracts -- the bulk of a paper -- never travel with the list,
+    which is fetched again after every tag, rating and note.
+
+    Declared before /{paper_id}, which would otherwise take "search" for an id.
+    """
+    get_project_or_404(project_id, session)
+    term = fold(abstract.strip())
+    if not term:
+        raise HTTPException(status_code=400, detail="Search text cannot be blank")
+    ids = session.exec(
+        select(Paper.id)
+        .where(Paper.project_id == project_id, func.instr(Paper.abstract_folded, term) > 0)
+        .order_by(Paper.order_index)
+    ).all()
+    return PaperSearchResult(paper_ids=list(ids))
 
 
 @router.get("/{paper_id}", response_model=PaperDetail)

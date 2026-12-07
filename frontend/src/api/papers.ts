@@ -21,8 +21,21 @@ export interface PaperCreatePayload {
 }
 
 export const papersApi = {
+  /** The papers whose abstract contains `text`, ignoring case and accents. */
+  searchAbstracts: (projectId: number, text: string) =>
+    api.get<{ paper_ids: number[] }>(
+      `/projects/${projectId}/papers/search?abstract=${encodeURIComponent(text)}`
+    ),
   /** The review's papers by the spreadsheet each came from. */
   groups: (projectId: number) => api.get<PaperGroup[]>(`/projects/${projectId}/paper-groups`),
+  /** Gives a group an alias; a blank one goes back to its own name. */
+  nameGroup: (projectId: number, key: string, alias: string) =>
+    api.patch<PaperGroup[]>(`/projects/${projectId}/paper-groups/${encodeURIComponent(key)}`, {
+      alias,
+    }),
+  /** Every group's key, in the new order. */
+  reorderGroups: (projectId: number, keys: string[]) =>
+    api.put<PaperGroup[]>(`/projects/${projectId}/paper-groups/order`, { keys }),
   list: (projectId: number) => api.get<PaperListItem[]>(`/projects/${projectId}/papers`),
   get: (projectId: number, paperId: number) =>
     api.get<PaperDetail>(`/projects/${projectId}/papers/${paperId}`),

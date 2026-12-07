@@ -115,3 +115,22 @@ export const FULLY_TAGGED_HINT = [
   'Papers with at least one tag in every field, out of the papers still in the review.',
   'Papers tagged Insufficient for Adherence are left out of both numbers: they are out of the review, so their other tags no longer matter.',
 ].join('\n')
+
+/**
+ * What a group of papers is, for a hover over its name: always its own
+ * name -- the file it was imported from, for a file -- whatever alias it
+ * has been given, since the alias is only the reviewer's label for it.
+ */
+export function groupHint(group: {
+  kind: 'earlier' | 'file' | 'single'
+  default_label: string
+  imported_at?: string | null
+}): string {
+  if (group.kind === 'file') {
+    const when = group.imported_at ? `, imported ${new Date(group.imported_at).toLocaleString()}` : ''
+    return `From the file ${group.default_label}${when}.`
+  }
+  return group.kind === 'earlier'
+    ? `${group.default_label}: which file these came from was not recorded when they were imported.`
+    : `${group.default_label}: found by DOI or title, or typed in.`
+}

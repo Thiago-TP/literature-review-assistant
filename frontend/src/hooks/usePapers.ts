@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { papersApi, type PaperCreatePayload } from '../api/papers'
-import type { HighlightField } from '../types'
+import type { HighlightField, PaperGroup } from '../types'
 import type { PaperDetail, PaperListItem } from '../types'
 
 /**
@@ -24,6 +24,24 @@ export function usePaperGroups(projectId: number) {
   return useQuery({
     queryKey: ['projects', projectId, 'papers', 'groups'],
     queryFn: () => papersApi.groups(projectId),
+  })
+}
+
+/**
+ * The ids of the papers whose abstract contains `text` -- asked of the
+ * server, which keeps abstracts searchable without case or accents, so they
+ * never have to travel with the list. Nothing is asked for a blank `text`.
+ *
+ * The previous answer stays while the next is fetched, so narrowing a search
+ * a letter at a time never flashes an empty list in between. Under the papers
+ * key, so papers added or removed refresh it.
+ */
+export function useAbstractSearch(projectId: number, text: string) {
+  return useQuery({
+    queryKey: ['projects', projectId, 'papers', 'search', text],
+    queryFn: () => papersApi.searchAbstracts(projectId, text),
+    enabled: text !== '',
+    placeholderData: keepPreviousData,
   })
 }
 
@@ -185,4 +203,50 @@ export function useDeletePaper(projectId: number) {
       queryClient.invalidateQueries({ queryKey: ['projects', projectId, 'dashboard'] })
     },
   })
+}
+
+/**
+ * Naming and ordering the groups progress is split into. Both show at once:
+ * the cached groups take the change before the request goes out, and the
+ * server's answer -- the groups as they now stand -- replaces it when it
+ * comes. The dashboard's split view, which follows the same names and order,
+ * is refreshed too.
+ */
+export function useGroupMutations(projectId: number) {
+  const queryClient = useQueryClient()
+  const groupsKey = ['projects', projectId, 'papers', 'groups']
+  const settle = (groups: PaperGroup[]) => {
+    queryClient.setQueryData(groupsKey, groups)
+    queryClient.invalidateQueries({ queryKey: ['projects', projectId, 'dashboard', 'groups'] })
+  }
+  const refetch = () => queryClient.invalidateQueries({ queryKey: groupsKey, exact: true })
+
+  const nameGroup = useMutation({
+    mutationFn: ({ key, alias }: { key: string; alias: string }) =>
+      papersApi.nameGroup(projectId, key, alias),
+    onMutate: async ({ key, alias }) => {
+      await queryClient.cancelQueries({ queryKey: groupsKey, exact: true })
+      const trimmed = alias.trim() || null
+      queryClient.setQueryData<PaperGroup[]>(groupsKey, (groups) =>
+        groups?.map((g) =>
+          g.key === key ? { ...g, alias: trimmed, label: trimmed ?? g.default_label } : g
+        )
+      )
+    },
+    onSuccess: settle,
+    onError: refetch,
+  })
+  const reorderGroups = useMutation({
+    scope: { id: `projects/${projectId}/reorder-groups` },
+    mutationFn: (keys: string[]) => papersApi.reorderGroups(projectId, keys),
+    onMutate: async (keys) => {
+      await queryClient.cancelQueries({ queryKey: groupsKey, exact: true })
+      queryClient.setQueryData<PaperGroup[]>(groupsKey, (groups) =>
+        groups && keys.flatMap((key) => groups.find((g) => g.key === key) ?? [])
+      )
+    },
+    onSuccess: settle,
+    onError: refetch,
+  })
+  return { nameGroup, reorderGroups }
 }

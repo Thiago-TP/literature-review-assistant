@@ -207,3 +207,135 @@ def test_deleting_a_review_deletes_its_imports(client, project, session):
     client.delete(f"/api/projects/{project['id']}")
     session.expire_all()
     assert session.exec(select(ImportBatch)).all() == []
+
+
+def _two_files_and_earlier(client, pid):
+    """A review with papers imported before files were recorded, then two files."""
+    _commit_all(client, pid, _upload_sample_csv(client, pid).json())
+    lines = SAMPLE_CSV_PATH.read_bytes().splitlines(keepends=True)
+    for name, doi in (
+        ("1a-crude.csv", b"10.9999/crude.1"),
+        ("1i-refinery.csv", b"10.9999/refinery.1"),
+    ):
+        row = (
+            lines[1]
+            .replace(b"10.9999/fake.0001", doi)
+            .replace(b"A Fabricated Study", name.encode())
+        )
+        preview = client.post(
+            f"/api/projects/{pid}/import/preview",
+            files={"file": (name, lines[0] + row, "text/csv")},
+        ).json()
+        client.post(
+            f"/api/projects/{pid}/import/commit",
+            json={"rows": preview["rows"], "actions": {0: "add"}, "file_name": name},
+        )
+    return {
+        g["default_label"]: g["key"] for g in client.get(f"/api/projects/{pid}/paper-groups").json()
+    }
+
+
+def test_a_group_can_be_named_without_touching_its_file_name(client, project, session):
+    from sqlmodel import select
+
+    from app.models import ImportBatch
+
+    pid = project["id"]
+    keys = _two_files_and_earlier(client, pid)
+    crude = keys["1a-crude.csv"]
+
+    groups = client.patch(
+        f"/api/projects/{pid}/paper-groups/{crude}", json={"alias": " Crude "}
+    ).json()
+    named = next(g for g in groups if g["key"] == crude)
+    assert (named["label"], named["alias"], named["default_label"]) == (
+        "Crude",
+        "Crude",
+        "1a-crude.csv",
+    )
+    assert sorted(b.file_name for b in session.exec(select(ImportBatch)).all()) == [
+        "1a-crude.csv",
+        "1i-refinery.csv",
+    ]
+    # The built-in groups can be named too.
+    groups = client.patch(
+        f"/api/projects/{pid}/paper-groups/earlier", json={"alias": "Distillation"}
+    ).json()
+    assert next(g for g in groups if g["key"] == "earlier")["label"] == "Distillation"
+    # A blank name goes back to the group's own.
+    groups = client.patch(f"/api/projects/{pid}/paper-groups/{crude}", json={"alias": "  "}).json()
+    named = next(g for g in groups if g["key"] == crude)
+    assert (named["label"], named["alias"]) == ("1a-crude.csv", None)
+
+
+def test_naming_an_unknown_group_or_with_too_long_a_name_is_refused(client, project):
+    pid = project["id"]
+    _two_files_and_earlier(client, pid)
+    assert (
+        client.patch(f"/api/projects/{pid}/paper-groups/file:999", json={"alias": "X"}).status_code
+        == 404
+    )
+    assert (
+        client.patch(f"/api/projects/{pid}/paper-groups/single", json={"alias": "X"}).status_code
+        == 404
+    )
+    assert (
+        client.patch(
+            f"/api/projects/{pid}/paper-groups/earlier", json={"alias": "x" * 201}
+        ).status_code
+        == 422
+    )
+
+
+def test_groups_can_be_reordered_and_a_later_file_goes_last(client, project):
+    pid = project["id"]
+    keys = _two_files_and_earlier(client, pid)
+    crude, refinery = keys["1a-crude.csv"], keys["1i-refinery.csv"]
+    order = [refinery, "earlier", crude]
+
+    resp = client.put(f"/api/projects/{pid}/paper-groups/order", json={"keys": order})
+    assert resp.status_code == 200
+    assert [g["key"] for g in resp.json()] == order
+    assert [g["key"] for g in client.get(f"/api/projects/{pid}/paper-groups").json()] == order
+
+    for bad in ([refinery, crude], [*order, "single"], [crude, crude, refinery]):
+        resp = client.put(f"/api/projects/{pid}/paper-groups/order", json={"keys": bad})
+        assert resp.status_code == 400, bad
+    assert [g["key"] for g in client.get(f"/api/projects/{pid}/paper-groups").json()] == order
+
+    client.post(f"/api/projects/{pid}/papers", json={"title": "Typed in"})
+    assert [g["key"] for g in client.get(f"/api/projects/{pid}/paper-groups").json()] == [
+        *order,
+        "single",
+    ]
+
+
+def test_the_dashboard_follows_group_names_and_order(client, project):
+    pid = project["id"]
+    keys = _two_files_and_earlier(client, pid)
+    crude = keys["1a-crude.csv"]
+    client.patch(f"/api/projects/{pid}/paper-groups/{crude}", json={"alias": "Crude"})
+    client.put(
+        f"/api/projects/{pid}/paper-groups/order",
+        json={"keys": [crude, keys["1i-refinery.csv"], "earlier"]},
+    )
+    groups = client.get(f"/api/projects/{pid}/dashboard/groups").json()
+    assert [(g["label"], g["default_label"]) for g in groups] == [
+        ("Crude", "1a-crude.csv"),
+        ("1i-refinery.csv", "1i-refinery.csv"),
+        ("Imported before files were recorded", "Imported before files were recorded"),
+    ]
+
+
+def test_deleting_a_review_deletes_its_group_settings(client, project, session):
+    from sqlmodel import select
+
+    from app.models import PaperGroupSetting
+
+    pid = project["id"]
+    _two_files_and_earlier(client, pid)
+    client.patch(f"/api/projects/{pid}/paper-groups/earlier", json={"alias": "X"})
+    assert len(session.exec(select(PaperGroupSetting)).all()) == 1
+    client.delete(f"/api/projects/{pid}")
+    session.expire_all()
+    assert session.exec(select(PaperGroupSetting)).all() == []

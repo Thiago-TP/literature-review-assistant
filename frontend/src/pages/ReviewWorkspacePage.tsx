@@ -15,6 +15,8 @@ import { useProject, useRememberLastViewed } from '../hooks/useProjects'
 import {
   usePaper,
   usePaperGroups,
+  useAbstractSearch,
+  useGroupMutations,
   usePapers,
   usePrefetchAdjacentPapers,
   useHighlights,
@@ -48,7 +50,8 @@ import {
 import ThemeToggle from '../components/ThemeToggle'
 import HelpLink from '../components/HelpLink'
 import { usePersistentState } from '../hooks/usePersistentState'
-import { ratingHint, scoreHint, scorePartsForPaper, trimScale } from '../format'
+import { useDebouncedValue } from '../hooks/useDebouncedValue'
+import { groupHint, ratingHint, scoreHint, scorePartsForPaper, trimScale } from '../format'
 import { MAX_RATING } from '../constants'
 import { isPaperOrder, PAPER_ORDERS, sortPapers, type PaperOrder } from '../paperOrder'
 import { compileFilter, NO_FILTER, readFilter, type PaperFilter } from '../paperFilter'
@@ -69,6 +72,7 @@ export default function ReviewWorkspacePage() {
   // from exports already divided by theme. Offered once there is more than
   // one group to split into; remembered per review.
   const { data: paperGroups } = usePaperGroups(projectId)
+  const groupMutations = useGroupMutations(projectId)
   const [splitStored, setSplitByFile] = usePersistentState(`splitProgressByFile:${projectId}`, false)
   const canSplit = (paperGroups?.length ?? 0) > 1
   const split = splitStored && canSplit
@@ -140,7 +144,32 @@ export default function ReviewWorkspacePage() {
     setFilterOpen(true)
     if (progressCollapsed) setFilterShownFolded(true)
   }
-  const compiled = useMemo(() => fields && compileFilter(filter, fields), [filter, fields])
+  // Abstracts are searched on the server, once typing pauses. A search that
+  // fails is left out of the filter rather than emptying the list, and the
+  // box says so.
+  const abstractText = useDebouncedValue(filter.abstract.trim(), 250)
+  const abstractSearch = useAbstractSearch(projectId, abstractText)
+  const abstractMatches = useMemo(
+    () =>
+      abstractText && abstractSearch.data && !abstractSearch.isError
+        ? new Set(abstractSearch.data.paper_ids)
+        : null,
+    [abstractText, abstractSearch.data, abstractSearch.isError]
+  )
+  // The answer is for the text in the box, not one left over from before it.
+  const abstractReady = abstractMatches !== null && !abstractSearch.isPlaceholderData
+  const abstractStatus: 'idle' | 'searching' | 'failed' =
+    filter.abstract.trim() === ''
+      ? 'idle'
+      : abstractSearch.isError
+        ? 'failed'
+        : abstractText !== filter.abstract.trim() || abstractSearch.isFetching
+          ? 'searching'
+          : 'idle'
+  const compiled = useMemo(
+    () => fields && compileFilter(filter, fields, abstractMatches),
+    [filter, fields, abstractMatches]
+  )
   const filtering = !!compiled && compiled.active > 0
   const matching = useMemo(
     () => (sortedPapers && compiled && filtering ? sortedPapers.filter(compiled.matches) : sortedPapers),
@@ -200,7 +229,13 @@ export default function ReviewWorkspacePage() {
   // Changing the filter is asking to see what matches, so if the open paper
   // does not, go to the first that does. Only on a change the reviewer makes:
   // a paper leaving the filter because it was tagged stays put (see above).
-  const filterKey = JSON.stringify(filter)
+  // An abstract search counts once its answer is in, not as it is typed:
+  // judged on the previous term's answer, the jump could land on a paper the
+  // new one rules out.
+  const filterKey = JSON.stringify([
+    { ...filter, abstract: '' },
+    abstractReady ? abstractText : null,
+  ])
   const appliedFilterKey = useRef(filterKey)
   useEffect(() => {
     if (appliedFilterKey.current === filterKey) return
@@ -379,16 +414,15 @@ export default function ReviewWorkspacePage() {
                   ? paperGroups?.map((group) => ({
                       key: group.key,
                       label: group.label,
-                      title:
-                        group.kind === 'file' && group.imported_at
-                          ? `Imported ${new Date(group.imported_at).toLocaleString()}`
-                          : group.kind === 'earlier'
-                            ? 'Which file these came from was not recorded when they were imported.'
-                            : 'Found by DOI or title, or typed in.',
+                      alias: group.alias,
+                      defaultLabel: group.default_label,
+                      title: groupHint(group),
                       ids: new Set(group.paper_ids),
                     }))
                   : undefined
               }
+              onRenameGroup={(key, alias) => groupMutations.nameGroup.mutate({ key, alias })}
+              onReorderGroups={(keys) => groupMutations.reorderGroups.mutate(keys)}
               controls={
                 <div className="flex flex-wrap items-center gap-3">
                   {/* Said out loud while a filter is on, folded panel or not,
@@ -452,6 +486,7 @@ export default function ReviewWorkspacePage() {
                     fields={fields}
                     chosenTags={compiled.tags}
                     years={yearBounds}
+                    abstractStatus={abstractStatus}
                   />
                 )
               }

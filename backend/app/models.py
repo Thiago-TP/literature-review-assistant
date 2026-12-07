@@ -63,6 +63,10 @@ class Project(SQLModel, table=True):
         back_populates="project",
         sa_relationship_kwargs={"cascade": "all, delete-orphan"},
     )
+    group_settings: list["PaperGroupSetting"] = Relationship(
+        back_populates="project",
+        sa_relationship_kwargs={"cascade": "all, delete-orphan"},
+    )
 
 
 class ImportBatch(SQLModel, table=True):
@@ -83,6 +87,33 @@ class ImportBatch(SQLModel, table=True):
     project: Project = Relationship(back_populates="import_batches")
 
 
+class PaperGroupSetting(SQLModel, table=True):
+    """The reviewer's own name and place for one group of papers when progress
+    is split by file: a spreadsheet's papers ("file:<import id>"), papers
+    imported before files were recorded ("earlier"), or those added one by one
+    ("single").
+
+    Keyed by the group rather than kept on `ImportBatch`, because the two
+    groups that are not files have no row of their own to keep it on. The
+    alias only stands in front of a group's own name: an import's file name is
+    never changed by it.
+    """
+
+    __table_args__ = (
+        Index("ix_papergroupsetting_project_key_unique", "project_id", "key", unique=True),
+    )
+
+    id: int | None = Field(default=None, primary_key=True)
+    project_id: int = Field(foreign_key="project.id", ondelete="CASCADE", index=True)
+    key: str
+    alias: str | None = None
+    # Where the group goes among the review's groups; None until the groups
+    # have been put in an order of the reviewer's own.
+    position: int | None = None
+
+    project: Project = Relationship(back_populates="group_settings")
+
+
 class Paper(SQLModel, table=True):
     __table_args__ = (
         Index(
@@ -98,6 +129,11 @@ class Paper(SQLModel, table=True):
     project_id: int = Field(foreign_key="project.id", ondelete="CASCADE", index=True)
     title: str
     abstract: str | None = None
+    # The abstract without case or accents (services/text_search.fold), kept
+    # so that searching abstracts is a substring test in SQLite rather than
+    # folding every abstract of the review on every search. Written with the
+    # paper; abstracts are never edited afterwards, so it cannot go stale.
+    abstract_folded: str | None = None
     doi: str | None = None
     doi_normalized: str | None = Field(default=None, index=True)
     title_normalized: str = Field(index=True)
