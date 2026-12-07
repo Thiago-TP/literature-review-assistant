@@ -25,6 +25,7 @@ from app.services.paper_repo import (
     build_paper,
     existing_paper_keys,
     insufficient_adherence_option_ids,
+    load_papers_for_listing,
     next_order_index,
     option_id_to_field_id,
     paper_to_detail,
@@ -37,13 +38,13 @@ router = APIRouter(prefix="/api/projects/{project_id}/papers", tags=["papers"])
 
 @router.get("", response_model=list[PaperListItem])
 def list_papers(project_id: int, session: SessionDep) -> list[PaperListItem]:
-    project = get_project_or_404(project_id, session)
+    get_project_or_404(project_id, session)
     total_field_count = len(
         session.exec(select(TagField.id).where(TagField.project_id == project_id)).all()
     )
     option_to_field = option_id_to_field_id(session, project_id)
     insufficient = insufficient_adherence_option_ids(session, project_id)
-    papers = sorted(project.papers, key=lambda p: p.order_index)
+    papers = load_papers_for_listing(session, project_id)
     return [paper_to_list_item(p, option_to_field, total_field_count, insufficient) for p in papers]
 
 
