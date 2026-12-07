@@ -1,9 +1,18 @@
 import type { PaperListItem, TagField, TagOption } from './types'
 
+/** Papers with a DOI, without one, or either. */
+export type DoiFilter = 'any' | 'with' | 'without'
+
+export const DOI_FILTERS: { value: DoiFilter; label: string }[] = [
+  { value: 'any', label: 'Any' },
+  { value: 'with', label: 'With a DOI' },
+  { value: 'without', label: 'Without a DOI' },
+]
+
 /**
- * What the workspace's papers are narrowed down to. An empty text or a null
- * year means "any". Like the order, a way of looking at the review rather than
- * part of it, so it stays in the browser.
+ * What the workspace's papers are narrowed down to. An empty text, a null
+ * year or 'any' means "any". Like the order, a way of looking at the review
+ * rather than part of it, so it stays in the browser.
  */
 export type PaperFilter = {
   title: string
@@ -11,6 +20,7 @@ export type PaperFilter = {
   journal: string
   yearFrom: number | null
   yearTo: number | null
+  doi: DoiFilter
   tagIds: number[]
 }
 
@@ -20,6 +30,7 @@ export const NO_FILTER: PaperFilter = {
   journal: '',
   yearFrom: null,
   yearTo: null,
+  doi: 'any',
   tagIds: [],
 }
 
@@ -34,6 +45,8 @@ export function readFilter(value: unknown): PaperFilter {
     journal: text(stored.journal),
     yearFrom: year(stored.yearFrom),
     yearTo: year(stored.yearTo),
+    // A filter saved before this criterion existed has none: 'any'.
+    doi: DOI_FILTERS.some((choice) => choice.value === stored.doi) ? (stored.doi as DoiFilter) : 'any',
     tagIds: Array.isArray(stored.tagIds)
       ? stored.tagIds.filter((id): id is number => typeof id === 'number')
       : [],
@@ -78,7 +91,7 @@ function withSubtopics(option: TagOption): number[] {
  *
  * A paper has to meet every criterion set. Text matches anywhere in the
  * title, authors or journal. A year range keeps only papers with a year in
- * it, ends included. Tags are grouped by field: a paper needs one of the
+ * it, ends included. A DOI counts as there when it is not blank. Tags are grouped by field: a paper needs one of the
  * chosen tags from each field tags were chosen from -- so two domains means
  * either domain, while a domain and an adherence level means both. A tag also
  * stands for its subtopics, so choosing Medicine finds a paper tagged only
@@ -110,7 +123,12 @@ export function compileFilter(filter: PaperFilter, fields: TagField[]) {
   const journal = fold(filter.journal)
   const { yearFrom, yearTo } = filter
   const yearSet = yearFrom !== null || yearTo !== null
-  const active = [title, author, journal].filter(Boolean).length + (yearSet ? 1 : 0) + tags.length
+  const { doi } = filter
+  const active =
+    [title, author, journal].filter(Boolean).length +
+    (yearSet ? 1 : 0) +
+    (doi !== 'any' ? 1 : 0) +
+    tags.length
 
   function matches(paper: PaperListItem): boolean {
     if (title && !fold(paper.title).includes(title)) return false
@@ -121,6 +139,7 @@ export function compileFilter(filter: PaperFilter, fields: TagField[]) {
       if (yearFrom !== null && paper.year < yearFrom) return false
       if (yearTo !== null && paper.year > yearTo) return false
     }
+    if (doi !== 'any' && (doi === 'with') !== Boolean(paper.doi?.trim())) return false
     for (const ids of accepted.values()) {
       if (!paper.tag_option_ids.some((id) => ids.has(id))) return false
     }

@@ -1,6 +1,6 @@
 import { X } from 'lucide-react'
 import type { TagField } from '../types'
-import { tagChoices, type PaperFilter, type TagChoice } from '../paperFilter'
+import { DOI_FILTERS, tagChoices, type PaperFilter, type TagChoice } from '../paperFilter'
 import { Input, Select } from './ui'
 
 /** A year box's text as a year, or null for empty or not a whole number. */
@@ -48,7 +48,7 @@ export default function PaperFilterPanel({
 
   return (
     <div className="mt-3 flex flex-col gap-3 rounded-md bg-field-tagged p-3">
-      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
         <label className="flex flex-col gap-1 text-xs text-text-muted">
           Title contains
           <Input compact value={filter.title} onChange={(e) => set({ title: e.target.value })} />
@@ -89,6 +89,24 @@ export default function PaperFilterPanel({
             />
           </div>
         </div>
+        <label className="flex flex-col gap-1 text-xs text-text-muted">
+          DOI
+          <Select
+            className="w-full"
+            aria-label="DOI"
+            value={filter.doi}
+            onChange={(e) => {
+              const choice = DOI_FILTERS.find((option) => option.value === e.target.value)
+              if (choice) set({ doi: choice.value })
+            }}
+          >
+            {DOI_FILTERS.map(({ value, label }) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </Select>
+        </label>
       </div>
 
       <div className="flex flex-wrap items-center gap-1.5">
