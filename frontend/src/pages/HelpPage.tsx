@@ -190,8 +190,9 @@ export default function HelpPage() {
             <p>
               <strong>Filter</strong>, beside it, narrows the papers down by title, author or
               journal (any part of them, ignoring case and accents), by a range of years within
-              those the review's papers span, and by tags. A paper has to match everything you fill in. Tags from the same field mean any
-              of them, from different fields all of them, and a tag includes its subtopics, so
+              those the review's papers span, by whether they have a DOI, and by tags. A paper has
+              to match everything you fill in. Tags from the same field mean any of them, from
+              different fields all of them, and a tag includes its subtopics, so
               filtering by Medicine finds a paper tagged only Oncology under it. While a filter is
               on, the tiles and the arrows go through the matching papers only, and the heading
               says how many of the review that is. If you tag the open paper out of the filter it
