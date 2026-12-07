@@ -189,7 +189,11 @@ export interface DashboardStats {
  */
 export interface PaperGroup {
   key: string
+  /** The reviewer's alias if there is one, else `default_label`. */
   label: string
+  alias: string | null
+  /** The group's own name: the file it came from, or what kind of group it is. */
+  default_label: string
   kind: 'earlier' | 'file' | 'single'
   imported_at: string | null
   paper_ids: number[]
@@ -198,6 +202,8 @@ export interface PaperGroup {
 export interface DashboardGroup {
   key: string
   label: string
+  alias: string | null
+  default_label: string
   kind: 'earlier' | 'file' | 'single'
   stats: DashboardStats
 }

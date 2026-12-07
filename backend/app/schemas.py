@@ -356,10 +356,26 @@ class PaperGroupRead(BaseModel):
     # "file:<id>" for a spreadsheet; "earlier" for papers imported before
     # files were recorded; "single" for papers added one by one.
     key: str
+    # What to call it: the reviewer's alias if there is one, else its own name.
     label: str
+    alias: str | None
+    # Its own name: the file it was imported from, or what kind of group it is.
+    default_label: str
     kind: Literal["earlier", "file", "single"]
     imported_at: datetime | None
     paper_ids: list[int]
+
+
+class PaperGroupAlias(BaseModel):
+    """A name for a group. Blank or None clears it, back to its own name."""
+
+    alias: str | None = Field(default=None, max_length=200)
+
+
+class PaperGroupOrder(BaseModel):
+    """Every group of the review, by key, in the order they should be shown."""
+
+    keys: list[str]
 
 
 class DashboardGroupRead(BaseModel):
@@ -367,5 +383,7 @@ class DashboardGroupRead(BaseModel):
 
     key: str
     label: str
+    alias: str | None
+    default_label: str
     kind: Literal["earlier", "file", "single"]
     stats: DashboardStats
